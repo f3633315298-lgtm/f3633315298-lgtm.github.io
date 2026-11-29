@@ -75,7 +75,7 @@ function draw(){
  if(hash.has('folder'))return drawFolder(hash.get('folder'));
  if(hash.has('item'))return drawItem(hash.get('item'));
  const words=query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
- const matches=catalog.filter(([path,group,url,kind])=>(!subject.value||group===subject.value)&&(!el('online').checked||kind===1)&&words.every(w=>path.toLowerCase().includes(w)||(w==='换元积分' && /substitution/i.test(path) && !/power series/i.test(path))));
+ const matches=catalog.filter(([path,group,url,kind,,filename=''])=>(!subject.value||group===subject.value)&&(!el('online').checked||kind===1)&&words.every(w=>path.toLowerCase().includes(w)||filename.toLowerCase().includes(w)||(w==='换元积分' && /substitution/i.test(path) && !/power series/i.test(path))));
  const rows=distinctResults(matches);
  const pages=Math.max(1,Math.ceil(rows.length/size));page=Math.min(page,pages);
  for(const entry of rows.slice((page-1)*size,page*size))results.append(row(entry));
