@@ -31,3 +31,14 @@
 @media(max-width:820px){#personal .hero{grid-template-columns:1fr;grid-template-rows:auto;gap:14px;padding-top:22px}#personal .hero-copy,#personal .study-door,.print-edition{grid-area:auto}.print-edition{width:calc(100% - 5px);max-width:660px;margin:10px auto 4px}.print-window{min-height:0;aspect-ratio:1.75}.print-window .display-word{font-size:clamp(54px,12vw,82px)}.print-window .verse-end{font-size:15px}.quote-drawer .more-quotes{grid-template-columns:1fr}.journal-verse{display:grid;gap:5px;justify-content:start}.footer-verse{text-align:left}}
 @media(max-width:460px){.print-window{aspect-ratio:1.48}.print-window .verse-end{max-width:24ch}.margin-quote{align-items:flex-start}.journal-verse blockquote{font-size:20px}.footer{flex-wrap:wrap;gap:12px}.print-credits{display:grid}}
 
+
+/* Let the ridge and the break in the clouds occupy the whole picture plane. */
+#personal .alpine-front .print-edition{margin:0;padding:0;background:transparent;box-shadow:none;border:0}
+.alpine-front .print-window{aspect-ratio:1920/1118;min-height:0;background:#262a33}
+.alpine-front .print-window img{object-fit:contain}
+.alpine-front .print-window:after{background:linear-gradient(0deg,rgba(15,18,24,.82),rgba(18,22,29,.32) 25%,transparent 52%)}
+.alpine-front .print-window blockquote{padding:14px clamp(16px,2.1vw,30px);text-shadow:0 2px 5px #15181e}
+.alpine-front .display-word{font-size:clamp(54px,6.8vw,105px)}
+.alpine-front .print-edition figcaption{padding:12px 0 0;border-top:2px solid #a28355}
+@media(min-width:821px){#personal .alpine-front{grid-template-columns:minmax(0,.72fr) minmax(0,1.4fr);column-gap:clamp(20px,3.6vw,58px)}}
+@media(max-width:820px){.alpine-front .print-edition{max-width:none;width:100%}.alpine-front .display-word{font-size:clamp(42px,11vw,72px)}.alpine-front .script-line{font-size:17px}.alpine-front .print-window .verse-end{max-width:none;font-size:14px}.alpine-front .print-window blockquote{padding:8px 14px 11px}}
