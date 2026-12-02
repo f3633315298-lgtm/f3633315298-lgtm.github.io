@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-rb3jbOOMF/XU+4dN1NfgbQVWzUmrtUfDRLXIoVJf+UQ='; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-TyK9eALALIioHG1z5csc4RZQQlcS74N0U0aMlxXCj3A='; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Lmlyd 的论文、计算机科学和算法学习工作台">
 <title>Lmlyd · 学习工作台</title>
@@ -43,7 +43,11 @@
 .contest-counts b { color: var(--ink); }
 .tag.contest-tag { background: #e8eee0; color: #425a36; white-space: normal; }
 
-.top-controls{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:8px}.top-controls button{padding:5px 8px}</style>
+.top-controls{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-end;gap:8px}.top-controls button{padding:5px 8px}
+:root{--paper:#f7f9f5;--white:#fff;--ink:#223b31;--green:#215942;--line:#cfdbd2;--soft:#52685b;--mint:#e4efe5}
+.rail{background:#173d37;color:#f3f7f2;overflow-y:auto}.rail .brand,.rail nav>a{color:#f3f7f2}.rail .logo{background:#e1ebdf;color:#204a39}.rail-label,.rail-foot,.rail .brand small{color:#c9dacf}.rail nav a{padding:.65rem .8rem;text-decoration:none;border-radius:5px}.rail nav button.active,.rail nav button:hover,.rail nav a:hover{background:#31594e;color:#fff}.top{background:#fff;border-bottom:1px solid #d9e1d9}.guide-title{display:flex;gap:12px;justify-content:space-between;align-items:flex-end;margin:6px 0 19px}.guide-title p,.chapter-num{font:500 14px/1.6 system-ui;color:#527063}.guide-title h1{color:#163d33;margin-top:4px}.guide-title a{font-size:15px}.priority-grid{margin:0 0 18px}.priority-grid .course-card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;background:white;border:1px solid #d1ded2;border-top:3px solid #69977d;border-radius:8px;box-shadow:none;min-width:0}.priority-grid .course-card h2{font-size:24px;margin:0;font-family:Georgia,"Songti SC",serif}.priority-grid .course-card .next-title{flex:1;font-size:15px}.course-card progress{width:100%;height:8px;accent-color:#367657}.course-card small{color:#4b6354}.course-enter{font-size:15px;font-weight:650;color:#225b42}.focus-heads .panel{box-shadow:none}.rail nav a,.rail nav button{font-size:14px}@media(max-width:720px){.rail{overflow:visible}.rail nav{display:flex;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.rail nav>*{flex:none;align-self:center;white-space:nowrap}.rail nav a,.rail nav button{font-size:14px;padding:8px}.guide-title{align-items:center}.guide-title h1{font-size:30px}.priority-grid{grid-template-columns:1fr}.priority-grid .course-card{display:grid;grid-template-columns:1fr auto;gap:4px 10px}.course-card>*{grid-column:1}.course-card .course-enter{grid-column:2;grid-row:2/5;align-self:center}}
+
+</style>
 
 <style>
 .live-top,.live-overview{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
@@ -118,11 +122,11 @@ body,main,#app{background:var(--paper)}.rail{background:#302a24}.rail .brand,.se
 <body>
 <aside class="rail">
   <a class="brand" href="#focus"><span class="logo">L</span><span>Lmlyd <small>学习工作台</small></span></a>
-  <div class="rail-label">工作区</div>
+  <div class="rail-label">学习导航</div>
   <nav aria-label="工作区">
     <button data-page="focus"><span>◆</span>三科优先</button>
     <a class="graphics-door" href="/core/" style="display:block;padding:.65rem .8rem;color:inherit;text-decoration:none">◇　计算机学习路线</a>
-    <a href="/core/sequence/">学习顺序与论文</a>
+    <a href="/core/sequence/">课程指南 · 按顺序学习</a>
     <a href="/core/books/">按课程查整套教材</a>
     <a href="/core/xjtu/">西安交大计试</a>
     <a href="/core/chinese/">中文讲义与教材</a>
@@ -635,7 +639,9 @@ window.addEventListener('storage', event => {
   }
 });
 
-function nav(pageName){if(pageName==='materials' || location.hash==='#materials'){
+function nav(pageName){if(pageName!=='course' && new URLSearchParams(location.search).has('course')){
+  const url=new URL(location.href);url.searchParams.delete('course');url.searchParams.delete('lesson');history.replaceState(null,'',url);
+}if(pageName==='materials' || location.hash==='#materials'){
   const url=new URL(location.href); url.hash=pageName==='materials'?'materials':'';
   if(url.href!==location.href)history.replaceState(null,'',url);
 }page=pageName;render();window.scrollTo(0,0);}
@@ -1550,21 +1556,21 @@ const priority = (() => {
     const pendingTasks=tasks.filter(t=>t.phase<5).sort(studyOrder);
     const next=pendingTasks.find(t=>t.day<=today());
     const reviews=tasks.filter(t=>dueOn(t)).sort(dueOrder);
-    const cards=courses.map(item=>{
+    const ordered=["calc","linear","code"].map(key=>courses.find(c=>c.key===key));
+    const cards=ordered.map(item=>{
       const done=item.stages.filter(s=>recordFor(s)?.phase===5).length;
       const title=item.key==='code'?'C 语言':item.name;
-      return `<article class="panel course-card ${item.key}"><h2>${title}</h2>
-        ${openButton(item,'campus','校内课件与复习','primary')}
-        <div><small>校内章节</small><div class="course-links">${Array.from(campusNode(item.key).querySelector('ul').querySelectorAll('a'),a=>a.outerHTML).join(' · ')}</div></div>
-        <div><progress value="${done}" max="${item.stages.length}" aria-label="${title}阶段进度"></progress><small>已验收 ${done} / ${item.stages.length} 个阶段</small></div>
-        <div class="course-links">${openButton(item,'route','学习顺序')} ${openButton(item,'exercises','作业与解答')}</div></article>`;
+      const number={calc:2,linear:3,code:4}[item.key];
+      const nextLesson=item.stages.find(s=>recordFor(s)?.phase!==5);
+      const lesson=nextLesson||item.stages[item.stages.length-1];
+      return `<article class="panel course-card ${item.key}"><p class="chapter-num">课程 ${String(number).padStart(2,'0')}</p><h2>${title}</h2><p class="next-title">${nextLesson?'下一节':'最后一节'} · ${esc(lesson.title)}</p><progress value="${done}" max="${item.stages.length}" aria-label="${title}阶段进度"></progress><small>已验收 ${done} / ${item.stages.length} 节</small><a class="course-enter" href="/core/sequence/#c-${number}">打开课节</a></article>`;
     }).join('');
     const fallback=courses.find(item=>item.stages.some(s=>recordFor(s)?.phase!==5));
     const suggestion=fallback ? '<p>建议自测 · '+esc(fallback.stages[nextIndex(fallback)].title)+'</p>'+openButton(fallback,'route','打开自测') : '<p>三科阶段均已验收。</p>';
-    return `<header class="section-title"><h1>三科优先</h1></header><p class="muted" style="margin-bottom:1rem">作答与复习进度保存在当前浏览器。换设备时，可用「数据备份」导出和导入。课程资料链接可查询公开来源。</p><p class="actions"><button data-open-shelf="">查找三科资料</button></p><div class="focus-heads">
+    return `<header class="section-title guide-title"><div><p>拾光 / 学习工作台</p><h1>我的课程</h1></div><a href="/core/sequence/">全部 45 门课程</a></header><div class="priority-grid">${cards}</div><p class="muted" style="margin-bottom:1rem">作答与复习进度保存在当前浏览器。换设备时，可用「数据备份」导出和导入。课程资料链接可查询公开来源。</p><p class="actions"><button data-open-shelf="">查找三科资料</button></p><div class="focus-heads">
       <section class="panel"><h2>今天学什么</h2>${next?taskRow(next):suggestion}</section>
       <section class="panel"><h2>下次复习什么</h2>${reviews.length?taskRow(reviews[0],true):'<p>三科暂无已排复习。完成任务验收后，这里会显示题目和日期。</p>'}<button data-page="review">查看复习清单</button></section></div>
-      <h2>资料在哪</h2><div class="priority-grid">${cards}</div>
+      
       <section class="panel priority-queue"><div class="live-top"><h2>三科待办</h2><button data-page="overview">每周计划 →</button></div>${pendingTasks.map(t=>taskRow(t)).join('')||'<p>暂无待办，可从课程的学习顺序选择一个阶段。</p>'}</section>`;
   }
 
@@ -1590,6 +1596,7 @@ const priority = (() => {
     return copy;
   }
   function stagePage() {
+    const currentUrl=new URL(location.href);if(currentUrl.searchParams.has('course')){currentUrl.searchParams.set('course',course.key);currentUrl.searchParams.set('lesson',String(index+1));history.replaceState(null,'',currentUrl)}
     const stage = course.stages[index], task = recordFor(stage);
     const nav = course.stages.map((s,i)=>`<button data-stage="${i}" aria-pressed="${i===index}"><small>${String(i+1).padStart(2,'0')}</small> ${esc(s.title)}${recordFor(s)?.phase===5?' ✓':''}</button>`).join('');
     const guide = course.root.querySelector('#'+course.key+'-route').nextElementSibling.textContent;
@@ -1653,7 +1660,12 @@ const priority = (() => {
         stage.answer||'对照本阶段的参考资料与作业解答，记录检查过程。'));
     },()=>taskDialog(stage.id),document.querySelector('.stage-detail'));
   });
-  return {home, detail, shortcuts, taskResource};
+  function openLesson(params) {
+    const item=courses.find(c=>c.key===params.get('course'));
+    const n=Number(params.get('lesson'));
+    if (item && Number.isInteger(n) && n>=1 && n<=item.stages.length) jump(item,'route',n-1);
+  }
+  return {home, detail, shortcuts, taskResource, openLesson};
 })();
 
 const materials = (() => {
@@ -1753,6 +1765,7 @@ const workspace = (() => {
 })();
 
 load();
+if (state) priority.openLesson(new URLSearchParams(location.search));
 
 </script>
 </body>
