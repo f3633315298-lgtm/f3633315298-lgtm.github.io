@@ -1,0 +1,83 @@
+/* One photographic sky for the entrance, the mountain and the reading rooms. */
+@media screen {
+  html[data-sky] {
+    --field: url("./galactic-plane.webp");
+    --vault: linear-gradient(110deg, #09152885, #0e172d21 54%, #10172959), var(--field);
+    background-color: #0b1527; background-image: var(--vault); background-position: center; background-size: cover; background-attachment: fixed;
+  }
+  html[data-sky] body { background: transparent; }
+  html[data-sky] .sky-credit {
+    display: block; width: fit-content; max-width: 100%; box-sizing: border-box;
+    margin: 0 auto; padding: .65rem 1rem; color: #e1dece; background: #101a2b;
+    font: 12px/1.6 system-ui, sans-serif; text-align: center;
+  }
+  html[data-sky] .sky-credit a { color: inherit; text-underline-offset: 3px; }
+  [data-sky="home"] #personal {
+    --ink: #f6f1e4; --ink-2: #ebdfc5; --muted: #c9d1dc; --muted-2: #c2cbd7;
+    --paper-2: #172538; --line: #657080; --line-2: #434f63; --accent: #f1cd94;
+    --accent-2: #d3b481; background: transparent; color: var(--ink);
+  }
+  #personal .shell { position: relative; isolation: isolate; }
+  #personal .shell::before {
+    content: ""; position: absolute; z-index: -1; pointer-events: none; inset: 0 -3%;
+    background: linear-gradient(90deg,#09132190,transparent 45%),linear-gradient(0deg,#0b152bbd,transparent 88%);
+  }
+  #personal .hero-copy h1 { color: #fff1d9; text-shadow: 0 2px 25px #060d19; }
+  #personal .study-door p, #personal .print-credits, #personal .margin-quote,
+  #personal .margin-quote cite, #personal .footer-verse blockquote, #personal .footer-verse cite,
+  #personal .book-info small, #personal .course-note { color: #d0d9e1; }
+  #personal .margin-quote a, #personal .quote-drawer summary, #personal .study-link,
+  #personal .read-mark, #personal .study-home-link { color: #f3d59d; }
+  #personal .study-door .solid-link, #personal .solid-link {
+    background: #eddbb5; color: #172236; border-color: #eddbb5;
+  }
+  #personal .gift-poem { color: #f4e3c1; background: #132035; border-color: #7f807a; }
+  #personal .study-book { color: #f5ecd9; }
+  #personal .journal-verse { background: #142339; }
+  #personal .journal-verse .echo { color: #293952; }
+  #personal .print-window { outline: 1px solid #dfc48a60; box-shadow: 0 16px 44px #040b183d; }
+  #personal .sky-credit { background: transparent; }
+  #christmas { background: linear-gradient(140deg,#0c1d2699,#14281ddd),var(--field) center/cover; }
+  #opening { background-color: #060c18; }
+  #opening::before {
+    content: ""; position: absolute; inset: -5%; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 49%,#050c1c99,transparent 46%), var(--field) center/cover;
+    transform-origin: 52% 47%;
+  }
+  #opening:not([hidden])::before { animation: galactic-approach 6s cubic-bezier(.22,.61,.36,1) both; }
+  @keyframes galactic-approach { from { transform: scale(1) translateX(1%); opacity: .65; } to { transform: scale(1.13) translateX(-1%); opacity: .95; } }
+  /* The reading surface stays steady when navigating long chapters. */
+  [data-sky="article"] body > main, [data-sky="index"] body > main,
+  [data-sky="notes"] body, [data-sky="guide"] #reader {
+    background: #f8f6ef; box-shadow: 0 10px 55px #070d1b4a;
+  }
+  [data-sky="article"] body > :is(header,nav,footer), [data-sky="index"] body > :is(header,footer) {
+    color: #f3ebd9; background-color: #0e192cba;
+  }
+  [data-sky="article"] body > :is(header,nav,footer) a, [data-sky="index"] body > :is(header,footer) a { color: #f2d8ab; }
+  html[data-sky] .studybar, html[data-sky="bench"] .rail {
+    background: linear-gradient(115deg,#101d30e8,#14233c91),var(--field) center / cover;
+  }
+  [data-sky="guide"] .guide { background-color: #f8f6ef; }
+  [data-sky="bench"] body > main { background-color: #f8f6ef; }
+  [data-sky="bench"] .top, [data-sky="notes"] body > nav:first-child {
+    background: linear-gradient(100deg,#0b192de0,#0d192d80),var(--field) center 51% / cover;
+    color: #f1e5cb;
+  }
+  [data-sky="bench"] .top strong, [data-sky="bench"] .top b, [data-sky="notes"] body > nav:first-child a { color: #fff3df; }
+  [data-sky="notes"] body > nav:first-child { padding: .9rem 1rem; }
+  html[data-sky]:not([data-sky="home"]):not([data-sky="bench"]) body::before {
+    content: ""; display: block; height: clamp(44px,8vh,88px);
+    background: linear-gradient(0deg,#101b2b60,transparent),var(--field) 50% 47% / cover;
+    border-bottom: 1px solid #c7ad7869;
+  }
+  @media (max-width: 700px) {
+    [data-sky="home"] { background-position: 53% center; }
+    #personal .shell::before { inset-inline: -8px; background: #0a15284d; }
+    [data-sky="index"] .studybar ~ main { padding-inline: 14px; }
+  }
+}
+@media (prefers-reduced-motion: reduce) { #opening::before { animation: none !important; } }
+@media print { .sky-credit { display: none; } }
+
+@media screen { [data-sky="bench"] .top a { color: #f3d59d; } [data-sky="bench"] .top button { color: #263348; background: #f0e9dd; } }

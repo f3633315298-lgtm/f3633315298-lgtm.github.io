@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-sky="bench">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-TyK9eALALIioHG1z5csc4RZQQlcS74N0U0aMlxXCj3A='; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-TyK9eALALIioHG1z5csc4RZQQlcS74N0U0aMlxXCj3A='; style-src 'unsafe-inline' 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Lmlyd 的论文、计算机科学和算法学习工作台">
 <title>Lmlyd · 学习工作台</title>
@@ -118,7 +118,7 @@ body,main,#app{background:var(--paper)}.rail{background:#302a24}.rail .brand,.se
 .top{background:#f7f4edeF;border-color:var(--line)}.panel,.task,dialog,.metric,.shelf-item,.course-card{background:#fbf9f4;border-color:var(--line);border-radius:7px}.shelf-item{border-top:2px solid #ae9575}.shelf-item h3{font-size:1.35rem}.primary,.button.primary,button.primary{background:#352d26;color:#fff7e9;border-color:#352d26}.section-title{border-color:var(--line)}.shelf-tools input,.shelf-tools select{background:#fffdf8;border-color:#b8ad9c}.top a,.shelf-item a:not(.primary){color:#523d2d}.shelf-group>h2{border-color:#bcae98}
 
 </style>
-</head>
+<link rel="stylesheet" href="/assets/celestial.css"></head>
 <body>
 <aside class="rail">
   <a class="brand" href="#focus"><span class="logo">L</span><span>Lmlyd <small>学习工作台</small></span></a>
@@ -1768,5 +1768,5 @@ load();
 if (state) priority.openLesson(new URLSearchParams(location.search));
 
 </script>
-</body>
+<small class="sky-credit">银河影像 · <a href="https://www.eso.org/public/images/eso0932a/">ESO/S. Brunier</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · 已裁切调色</small></body>
 </html>
