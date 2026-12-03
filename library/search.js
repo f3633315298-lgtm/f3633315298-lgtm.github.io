@@ -27,7 +27,7 @@ function destination(entry){return [entry[2],entry[4]];}
 function row(entry){
  const [path,group]=entry,[url,action]=destination(entry);
  const a=link('',url);a.className='entry entry-link';
- const info=node('div');info.append(node('h2',entry[3]===3?action:nameOf(path)),node('p',entry[3]===3?'关联索引名 · '+nameOf(path):(parentOf(path).split('/').join(' / ')||group),'path'));
+ const info=node('div');info.append(node('h2',entry[3]===3?action:nameOf(path)),node('p',entry[3]===3?'相关主题 · '+nameOf(path):(parentOf(path).split('/').join(' / ')||group),'path'));
  a.append(info,node('span',entry[3]===3?'打开公开资料':action,'entry-action'));return a;
 }
 function folderRow(path,count){
@@ -89,7 +89,7 @@ function draw(){
  const rows=distinctResults(matches);
  const pages=Math.max(1,Math.ceil(rows.length/size));page=Math.min(page,pages);
  for(const entry of rows.slice((page-1)*size,page*size))results.append(row(entry));
- el('status').textContent=rows.length?'找到 '+rows.length.toLocaleString('zh-CN')+' 个公开入口（匹配 '+matches.length.toLocaleString('zh-CN')+' 个索引名称）':'没有匹配条目。试试缩短关键词或清除筛选。';
+ el('status').textContent=rows.length?'找到 '+rows.length.toLocaleString('zh-CN')+' 份可打开的学习资料':'没有匹配条目。试试缩短关键词或清除筛选。';
  document.querySelector('.pager').hidden=pages<=1;
  el('page').textContent=page+' / '+pages;el('prev').disabled=page===1;el('next').disabled=page===pages;
  const u=new URL(location.href);
