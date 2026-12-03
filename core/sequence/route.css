@@ -3,3 +3,8 @@
 
 .syllabus a:before{flex:none;white-space:nowrap}.toggle-lessons{display:none}
 @media(max-width:720px){.interactive .syllabus h2{display:none}.interactive .toggle-lessons{display:inline-block;border:1px solid #bbcec0;border-radius:5px;background:#fff;color:#275740;padding:5px 10px;font-size:14px}.toggle-lessons:after{content:" ▾"}.toggle-lessons[aria-expanded=true]:after{content:" ▴"}.interactive .toggle-lessons[aria-expanded=false]+ol{display:none}.interactive .syllabus ol{margin-top:8px}}
+
+.lesson-example { margin: 1.2rem 0 1.5rem; max-width: 70ch; }
+.lesson-example p { line-height: 1.8; margin: .6rem 0; }
+.lesson-example pre { box-sizing: border-box; max-width: 100%; overflow-x: auto; border-radius: 6px; padding: .85rem 1rem; background: #15283b; color: #f0f2ee; font: .9rem/1.6 Consolas, monospace; }
+.lesson-example p:last-child { padding-inline-start: .8rem; border-inline-start: 3px solid #b5935f; }

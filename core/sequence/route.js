@@ -91,6 +91,15 @@
     try { localStorage.setItem('lmlyd.guide.lastCourse',course.id); } catch {}
     const selected=target?.closest('.lesson') || firstPending(course);
     current=course;lesson=selected;
+    if (!target?.closest('.resources') && !(new URLSearchParams(location.search).get('q') && !target)) {
+      try {
+        localStorage.setItem('lmlyd.guide.resume.v1', JSON.stringify({
+          id: selected.id,
+          course: course.querySelector('h1').textContent.trim(),
+          title: selected.querySelector('h2').textContent.trim()
+        }));
+      } catch {}
+    }
     course.querySelector('.toggle-lessons').setAttribute('aria-expanded','false');
     for(const item of courses) item.hidden=item!==course;
     for(const item of lessons(course))item.hidden=item!==selected;

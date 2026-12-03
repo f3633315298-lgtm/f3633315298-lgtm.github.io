@@ -3,7 +3,9 @@ const query = el('q'), subject = el('subject'), results = el('results');
 const params = new URLSearchParams(location.search);
 const size = 24;
 const ml = 'AI学习资料/01_机器学习';
-let catalog = [], page = 1;
+const requestedPage = Number(params.get('page'));
+let page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+let catalog = [];
 query.value = params.get('q') || '';
 el('online').checked = params.get('online') === '1';
 
@@ -71,18 +73,27 @@ function draw(){
  results.replaceChildren();
  const hash=new URLSearchParams(location.hash.slice(1));
  const detail=hash.has('folder')||hash.has('item');
- for(const n of [document.querySelector('.tools'),el('online-label'),el('status'),document.querySelector('.pager')])n.hidden=detail;
+ for(const n of [document.querySelector('.tools'),el('online-label'),el('status'),el('guide-search'),document.querySelector('.pager')])n.hidden=detail;
  if(hash.has('folder'))return drawFolder(hash.get('folder'));
  if(hash.has('item'))return drawItem(hash.get('item'));
- const words=query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
- const matches=catalog.filter(([path,group,url,kind,,filename=''])=>(!subject.value||group===subject.value)&&(!el('online').checked||kind===1)&&words.every(w=>path.toLowerCase().includes(w)||filename.toLowerCase().includes(w)||(w==='换元积分' && /substitution/i.test(path) && !/power series/i.test(path))));
+ const term = query.value.trim();
+ const guideSearch = el('guide-search');
+ guideSearch.hidden = !term;
+ if (term) {
+   const guideUrl = new URL('/core/sequence/', location.origin);
+   guideUrl.searchParams.set('q', term);
+   guideSearch.querySelector('a').href = guideUrl.href;
+ }
+ const words=term.toLowerCase().split(/\s+/).filter(Boolean);
+ const matches=catalog.filter(([path,group,url,kind,action,filename=''])=>(!subject.value||group===subject.value)&&(!el('online').checked||kind===1)&&words.every(w=>path.toLowerCase().includes(w)||filename.toLowerCase().includes(w)||(kind===3 && action.toLowerCase().includes(w))||(w==='换元积分' && /substitution/i.test(path) && !/power series/i.test(path))));
  const rows=distinctResults(matches);
  const pages=Math.max(1,Math.ceil(rows.length/size));page=Math.min(page,pages);
  for(const entry of rows.slice((page-1)*size,page*size))results.append(row(entry));
  el('status').textContent=rows.length?'找到 '+rows.length.toLocaleString('zh-CN')+' 个公开入口（匹配 '+matches.length.toLocaleString('zh-CN')+' 个索引名称）':'没有匹配条目。试试缩短关键词或清除筛选。';
+ document.querySelector('.pager').hidden=pages<=1;
  el('page').textContent=page+' / '+pages;el('prev').disabled=page===1;el('next').disabled=page===pages;
  const u=new URL(location.href);
- for(const [k,v] of [['q',query.value.trim()],['subject',subject.value],['online',el('online').checked?'1':'']]){if(v)u.searchParams.set(k,v);else u.searchParams.delete(k);}
+ for(const [k,v] of [['page',page>1?String(page):''],['q',query.value.trim()],['subject',subject.value],['online',el('online').checked?'1':'']]){if(v)u.searchParams.set(k,v);else u.searchParams.delete(k);}
  history.replaceState(null,'',u);
 }
 function reset(){page=1;draw();}
