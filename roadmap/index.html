@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0d252d">
+  <meta name="description" content="一份写给人工智能学习者的本科四年知识地图。从微积分与程序设计，到模型、系统与专业方向。">
+  <title>人工智能 · 四年学习地图｜拾光</title>
+  <link rel="stylesheet" href="./roadmap.css">
+  <script src="./roadmap.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#overview">跳到四年主线</a>
+  <header class="night">
+    <div class="sky-orbit" aria-hidden="true"></div>
+    <div class="wrap">
+      <nav class="masthead" aria-label="网站导航">
+        <a class="brand" href="../"><span class="brand-star" aria-hidden="true">✦</span>拾光</a>
+        <a href="/core/sequence/">课程指南</a>
+      </nav>
+      <div class="intro">
+        <h1>人工智能<span class="middle-dot"> · </span><span>四年学习地图</span></h1>
+        <p>从一个 C 程序和一张函数图像出发，读懂模型怎样从数据中学习，又怎样在计算机上运行。学期顺序按先修关系安排，可以随校内课程调整。</p>
+        <a class="branch-link" href="#directions">查看三个选修方向</a>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <section class="atlas" id="overview" aria-label="按学年浏览">
+      <div class="index-column">
+        <div class="index-inner">
+          <h2>四年主线</h2>
+          <nav class="year-list" id="year-links" aria-label="选择学年">
+            <!-- year-links:start -->
+            <a class="year-link" href="#year-1"><span class="year-number">大一</span><span class="year-label">读懂程序，也读懂数据</span></a>
+            <a class="year-link" href="#year-2"><span class="year-number">大二</span><span class="year-label">理解模型怎样从样本中学习</span></a>
+            <a class="year-link" href="#year-3"><span class="year-number">大三</span><span class="year-label">看懂网络，也能复现实验</span></a>
+            <a class="year-link" href="#year-4"><span class="year-number">大四</span><span class="year-label">让模型可用，让结论可信</span></a>
+            <!-- year-links:end -->
+          </nav>
+        </div>
+      </div>
+      <div id="year-pages">
+        <!-- year-pages:start -->
+        <article class="year-sheet" id="year-1" aria-labelledby="year-1-title">
+          <span class="year-marker">大一</span>
+          <h3 id="year-1-title" tabindex="-1">读懂程序，也读懂数据</h3>
+          <p class="year-summary">从手里的 C 语言出发，再用 Python 看一张数据表。线性代数和微积分会在描述数据、调整模型时再次相遇。</p>
+          <div class="terms"><section class="term">
+              <h4><span class="term-name">上学期</span><span>从一个变量到一段程序</span></h4>
+              <dl class="topics"><div><dt>C 语言与调试</dt><dd>从类型、分支、循环学到函数和数组。借助断点看变量何时改变，理解程序怎样一步步得到输出。</dd></div>
+                <div><dt>微积分</dt><dd>从极限和连续走到导数与积分。导数描述局部变化，积分描述累积。以后学到参数优化和连续概率分布时，还会分别用到它们。</dd></div>
+                <div><dt>计算机与数据表示</dt><dd>理解二进制、整数范围、浮点近似和字符编码。同一串字节能表示什么，取决于程序怎样解释它。</dd></div></dl>
+            </section>
+            <section class="term">
+              <h4><span class="term-name">下学期</span><span>让一张表成为模型的输入</span></h4>
+              <dl class="topics"><div><dt>指针、内存与文件</dt><dd>理清地址、数组、结构体和对象的生存期。顺着一次文件读写，看清数据在磁盘、内存和函数之间如何传递。</dd></div>
+                <div><dt>线性代数</dt><dd>把一条样本写成向量，多条样本排成矩阵。从点积和矩阵乘法学到秩、投影与特征值，理解变换保留了哪些信息。</dd></div>
+                <div><dt>Python 与数据整理</dt><dd>用 Python 读 CSV，从列表、字典过渡到 NumPy 数组。读懂行列的含义、数据类型、缺失值和单位。</dd></div></dl>
+            </section></div>
+          <div class="connection"><h4>知识怎样连起来</h4><p>一行样本是向量，一批样本是矩阵。C 帮你看见它们怎样存储，Python 帮你把它们送进计算。</p></div>
+          <div class="resources"><h4>接着读</h4><a href="/core/chinese/#s2">C 语言与数组</a>
+            <a href="/core/#course-calc">高等数学</a>
+            <a href="/core/#course-linear">线性代数</a>
+            <a href="/core/chinese/#s25">Python</a></div>
+        </article>
+        <article class="year-sheet" id="year-2" aria-labelledby="year-2-title">
+          <span class="year-marker">大二</span>
+          <h3 id="year-2-title" tabindex="-1">理解模型怎样从样本中学习</h3>
+          <p class="year-summary">让概率解释不确定性，让算法和系统解释计算成本。一个简单模型的预测从哪里来、该怎样评价，都能说出依据。</p>
+          <div class="terms"><section class="term">
+              <h4><span class="term-name">上学期</span><span>把正确性、效率和不确定性分清</span></h4>
+              <dl class="topics"><div><dt>离散数学与数据结构</dt><dd>从集合、关系、归纳法走向树和图。用不变式解释算法为何正确，用时间与空间复杂度比较查找、排序和遍历。</dd></div>
+                <div><dt>概率与统计</dt><dd>用条件概率描述已知信息，用期望和方差描述分布。抽样方式决定一批数据能代表谁，估计值也会随样本改变。</dd></div>
+                <div><dt>组成原理与操作系统</dt><dd>把数值运算放回处理器、缓存和内存中理解。进程、线程、虚拟内存与文件系统共同支撑一次训练任务。</dd></div></dl>
+            </section>
+            <section class="term">
+              <h4><span class="term-name">下学期</span><span>从一条直线到可信的评估</span></h4>
+              <dl class="topics"><div><dt>损失函数与优化</dt><dd>从最小二乘理解拟合，用偏导数组成梯度，再用学习率控制每次更新的幅度。正则化帮助约束模型的复杂度。</dd></div>
+                <div><dt>监督与无监督学习</dt><dd>从线性回归、逻辑回归和决策树认识监督学习。去掉标签后，聚类按相似性寻找分组，主成分分析用线性代数解释怎样降维。</dd></div>
+                <div><dt>人工智能基础</dt><dd>用状态、动作和代价描述搜索，再用启发式信息引导路径选择。命题逻辑和概率推断提供了两种描述知识、从已知事实作判断的方法。</dd></div>
+                <div><dt>验证与误差</dt><dd>区分训练、验证和测试的用途，让预处理只在训练集上拟合。类别不均衡时，结合精确率、召回率和混淆矩阵读结果。</dd></div></dl>
+            </section></div>
+          <div class="connection"><h4>知识怎样连起来</h4><p>算法影响算得快慢，优化决定参数怎样更新，统计帮助你判断模型换一批样本后还能否奏效。</p></div>
+          <div class="resources"><h4>接着读</h4><a href="/core/#course-algo">数据结构与算法</a>
+            <a href="/core/#course-prob">概率论与数理统计</a>
+            <a href="/core/os/">操作系统</a>
+            <a href="/core/#course-ml">经典机器学习</a>
+            <a href="https://cs229.stanford.edu/">斯坦福 CS229 · 课程与先修</a></div>
+        </article>
+        <article class="year-sheet" id="year-3" aria-labelledby="year-3-title">
+          <span class="year-marker">大三</span>
+          <h3 id="year-3-title" tabindex="-1">看懂网络，也能复现实验</h3>
+          <p class="year-summary">沿着一批数据走过模型的前向和反向计算。掌握共用的训练方法之后，可以选视觉、语言或机器学习系统深入。</p>
+          <div class="terms"><section class="term">
+              <h4><span class="term-name">上学期</span><span>沿计算图看参数怎样更新</span></h4>
+              <dl class="topics"><div><dt>张量与自动微分</dt><dd>在 PyTorch 中弄清张量形状、批次维度和广播。沿计算图用链式法则追一次梯度，再理解框架如何完成反向传播。</dd></div>
+                <div><dt>神经网络训练</dt><dd>把一轮训练拆成前向计算、损失、反向传播和参数更新。对照训练与验证曲线，区分欠拟合、过拟合和优化困难。</dd></div>
+                <div><dt>数据库与数据工程</dt><dd>用 SQL 表达筛选、连接和聚合，记录样本的来源、去重与标注过程。划分数据时留意同一对象是否跨集合出现。</dd></div></dl>
+            </section>
+            <section class="term">
+              <h4><span class="term-name">下学期</span><span>从共用的表示走向一个方向</span></h4>
+              <dl class="topics"><div><dt>视觉方向</dt><dd>从图像张量、卷积和感受野进入视觉表示。分类关心整张图是什么，检测还要找出对象的位置，两者的标注和指标也随之改变。</dd></div>
+                <div><dt>语言方向</dt><dd>从分词、嵌入和序列建模进入注意力与 Transformer。理解语言模型如何预测下一个词元，以及上下文如何改变同一个词的表示。</dd></div>
+                <div><dt>机器学习系统方向</dt><dd>沿着输入流水线、显存、训练算子和模型检查点看资源开销。把训练过程拆开计时，理解计算、内存和数据传输如何制约吞吐量。</dd></div>
+                <div><dt>实验与软件工程</dt><dd>用 Git、配置文件、环境记录和测试保存实验条件。比较基线时固定数据与指标，分别记录随机波动和单项改动带来的差异。</dd></div></dl>
+            </section></div>
+          <div class="connection"><h4>知识怎样连起来</h4><p>视觉和语言关心模型从输入中学到了什么。机器学习系统关心同一套运算怎样更快、更稳定地完成。三条方向共享张量与训练的基础。</p></div>
+          <div class="resources"><h4>接着读</h4><a href="/core/chinese/#s28">深度学习</a>
+            <a href="/core/chinese/#s29">计算机视觉</a>
+            <a href="/core/chinese/#s30">自然语言处理</a>
+            <a href="/core/db/">数据库系统</a>
+            <a href="https://zh.d2l.ai/">《动手学深度学习》中文版</a>
+            <a href="https://docs.pytorch.org/tutorials/beginner/basics/intro.html">PyTorch 官方入门</a></div>
+        </article>
+        <article class="year-sheet" id="year-4" aria-labelledby="year-4-title">
+          <span class="year-marker">大四</span>
+          <h3 id="year-4-title" tabindex="-1">让模型可用，让结论可信</h3>
+          <p class="year-summary">选一个范围合适、能得到数据的问题，把前面几年的数学、系统和实验方法带到同一份毕业设计里。</p>
+          <div class="terms"><section class="term">
+              <h4><span class="term-name">上学期</span><span>把一次实验放进真实环境</span></h4>
+              <dl class="topics"><div><dt>推理服务与网络</dt><dd>沿请求经过的网络、队列、模型和响应看整条路径。测量延迟、吞吐和内存，再决定是否需要批处理、量化或更小的模型。</dd></div>
+                <div><dt>部署、监控与治理</dt><dd>区分上线前的离线测试与上线后的监控。跟踪输入分布、错误率和模型版本，约定回退条件，检查数据授权、隐私与保留期限。</dd></div>
+                <div><dt>毕业选题与论文复现</dt><dd>把研究问题缩到一个可验证的判断。读清论文的基线、数据和评价协议，先复现关键结果，再划定自己的改动与算力预算。</dd></div></dl>
+            </section>
+            <section class="term">
+              <h4><span class="term-name">下学期</span><span>完成作品，也能交给下一位</span></h4>
+              <dl class="topics"><div><dt>毕业设计</dt><dd>围绕一个核心改动做对照与消融，解释失败案例、成本和适用条件。让每项结论都能追到数据版本、配置和结果。</dd></div>
+                <div><dt>技术写作与答辩</dt><dd>按问题、方法、证据与局限组织报告。图表写清单位、数据范围和基线，让听众能沿着证据理解你的判断。</dd></div>
+                <div><dt>实习与协作</dt><dd>在团队中确认需求、接口与验收方式。用运行说明、测试和交接记录说明具体贡献，也让下一位接手的人能够重现结果。</dd></div></dl>
+            </section></div>
+          <div class="connection"><h4>知识怎样连起来</h4><p>数学帮你说明方法，系统帮你把它交给使用者，清楚的实验记录和表达让别人能够检验你的结论。</p></div>
+          <div class="resources"><h4>接着读</h4><a href="/core/#course-network">计算机网络</a>
+            <a href="/core/se/">软件工程与质量保证</a>
+            <a href="/core/chinese/#s33">论文阅读</a>
+            <a href="/core/chinese/#s32">安全与隐私</a>
+            <a href="https://developers.google.com/machine-learning/crash-course/production-ml-systems?hl=zh-cn">生产环境中的机器学习系统</a></div>
+        </article>
+        <!-- year-pages:end -->
+      </div>
+    </section>
+    <section class="directions" id="directions" aria-labelledby="directions-title">
+      <div class="section-intro">
+        <h2 id="directions-title">从这里，选一个方向深入</h2>
+        <p>学过线性代数、概率和基础神经网络后，这三条路可以并行选择。先看看哪一种问题最让你好奇。</p>
+      </div>
+      <div class="direction-list">
+        <article class="direction">
+          <h3>计算机视觉</h3>
+          <p class="direction-summary">图像中的一辆车，可以用边框定位，也可以沿车身描出轮廓。</p>
+          <dl><dt>先修</dt><dd>张量运算、卷积、图像分类的训练和验证。</dd><dt>深入</dt><dd>目标检测用边框标出物体，语义分割给每个像素分配类别。交并比可以衡量预测区域与标注重合了多少。</dd></dl>
+          <a class="reading" href="https://zh.d2l.ai/chapter_computer-vision/index.html">《动手学深度学习》· 计算机视觉</a>
+        </article>
+        <article class="direction">
+          <h3>自然语言处理</h3>
+          <p class="direction-summary">同样写着“苹果”，下文谈的是果园还是手机，会改变这个词的含义。</p>
+          <dl><dt>先修</dt><dd>概率分布、向量嵌入、序列建模与注意力。</dd><dt>深入</dt><dd>把文本切成词元，用预训练学习上下文表示，再比较微调前后模型在文本分类或问答中的表现。</dd></dl>
+          <a class="reading" href="https://zh.d2l.ai/chapter_natural-language-processing-pretraining/index.html">《动手学深度学习》· 自然语言处理与预训练</a>
+        </article>
+        <article class="direction">
+          <h3>机器学习系统</h3>
+          <p class="direction-summary">同一个模型跑在不同机器上，数据传输和显存都可能限制它的速度。</p>
+          <dl><dt>先修</dt><dd>计算机组成、操作系统、张量计算与训练流程。</dd><dt>深入</dt><dd>从计时与显存占用定位瓶颈，理解数据并行、批处理与异步执行，再看部署时延迟和吞吐量怎样相互制约。</dd></dl>
+          <a class="reading" href="https://zh.d2l.ai/chapter_computational-performance/index.html">《动手学深度学习》· 计算性能</a>
+        </article>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap foot"><a href="../">拾光首页</a><a href="#overview">回到学年目录</a><a href="/core/sequence/">按章节读课程</a></footer>
+</body>
+</html>
