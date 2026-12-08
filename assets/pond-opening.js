@@ -1,0 +1,154 @@
+/* Opening controls share the homepage's gift, dialog and focus management. */
+(() => {
+  const layer = document.getElementById('opening');
+  const canvas = document.getElementById('openingCanvas');
+  const skip = document.getElementById('skipOpening');
+  const replayButtons = Array.from(document.querySelectorAll('[data-pond-replay]'));
+  const length = 6300;
+  const sourceWords = Array.from(layer.querySelectorAll('.pond-word'));
+  const finalLetters = Array.from(layer.querySelectorAll('.pond-monogram span'));
+  const monogram = layer.querySelector('.pond-monogram');
+  let letterMoves = [];
+  const today = new Date();
+  const seenKey = ['shiguang', 'pond-v1', today.getFullYear(), today.getMonth() + 1, today.getDate()].join(':');
+  let renderer = null;
+  let frame = 0;
+  let safetyTimer = 0;
+  let generation = 0;
+  let startTime = 0;
+  let returnFocus = null;
+  let photoReady = null;
+
+  function loadPhoto() {
+    if (!photoReady) {
+      photoReady = new Promise(resolve => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => resolve(null);
+        image.src = '/assets/pond-dusk.webp';
+      });
+    }
+    return photoReady;
+  }
+
+  function resize() {
+    if (introPlaying && renderer) renderer.resize(layer.clientWidth, layer.clientHeight);
+    if (introPlaying) measureLetters();
+  }
+
+  function measureLetters() {
+    letterMoves = sourceWords.map((word, index) => {
+      const initial = word.firstElementChild;
+      initial.style.transform = 'none';
+      const from = initial.getBoundingClientRect();
+      const to = finalLetters[index].getBoundingClientRect();
+      return {
+        initial, tail: word.lastElementChild,
+        dx: to.x + to.width / 2 - from.x - from.width / 2,
+        dy: to.y + to.height / 2 - from.y - from.height / 2,
+        scale: from.height ? to.height / from.height : 1
+      };
+    });
+  }
+
+  function paintLetters(seconds) {
+    const fraction = Math.max(0, Math.min(1, (seconds - 1.8) / .62));
+    const travel = 1 - Math.pow(1 - fraction, 3);
+    const reveal = Math.max(0, Math.min(1, (fraction - .64) / .34));
+    monogram.style.opacity = String(reveal);
+    for (const letter of letterMoves) {
+      letter.initial.style.transform = 'translate(' + letter.dx * travel + 'px,' + letter.dy * travel + 'px) scale(' + (1 + (letter.scale - 1) * travel) + ')';
+      letter.initial.style.opacity = String(1 - reveal);
+      letter.tail.style.opacity = String(Math.max(0, 1 - fraction * 3.5));
+      letter.tail.style.transform = 'scaleX(' + (1 - travel) + ')';
+    }
+    layer.dataset.type = !fraction ? 'phrase' : fraction < 1 ? 'gather' : 'monogram';
+  }
+
+  function finish() {
+    if (!introPlaying) return;
+    generation++;
+    introPlaying = false;
+    cancelAnimationFrame(frame);
+    clearTimeout(safetyTimer);
+    layer.dataset.state = 'finished';
+    if (startTime) layer.dataset.elapsedMs = String(Math.round(performance.now() - startTime));
+    layer.hidden = true;
+    if (renderer) renderer.destroy();
+    renderer = null;
+    syncLayers();
+    focusSafe(returnFocus);
+  }
+
+  function paint(now) {
+    if (!introPlaying || document.hidden) return;
+    const seconds = (now - startTime) / 1000;
+    if (seconds >= length / 1000) { finish(); return; }
+    const phase = seconds < 1.8 ? 'fall' : seconds < 2.18 ? 'crown' : seconds < 3.38 ? 'rebound' : seconds < 4.55 ? 'ripples' : 'title';
+    if (layer.dataset.phase !== phase) layer.dataset.phase = phase;
+    if (renderer) {
+      try { renderer.render(seconds); }
+      catch { renderer.destroy(); renderer = null; layer.dataset.fallback = 'true'; }
+    }
+    paintLetters(seconds);
+    layer.style.setProperty('--pond-progress', String(seconds * 1000 / length));
+    layer.style.setProperty('--pond-fade', String(Math.min(1, (length / 1000 - seconds) / .62)));
+    frame = requestAnimationFrame(paint);
+  }
+
+  async function play(trigger) {
+    if (introPlaying || active || detail.open || motion.matches) return;
+    const run = ++generation;
+    introPlaying = true;
+    returnFocus = trigger || brand;
+    startTime = 0;
+    layer.dataset.state = 'playing';
+    layer.dataset.phase = 'fall';
+    layer.dataset.fallback = 'false';
+    layer.style.setProperty('--pond-progress', '0');
+    layer.style.setProperty('--pond-fade', '1');
+    layer.hidden = false;
+    measureLetters();
+    paintLetters(0);
+    if (document.fonts) document.fonts.ready.then(() => { if (run === generation && introPlaying) measureLetters(); });
+    syncLayers();
+    focusSafe(skip);
+    try { localStorage.setItem(seenKey, 'seen'); } catch {}
+    safetyTimer = setTimeout(finish, length + 1100);
+    const photo = await Promise.race([loadPhoto(), new Promise(resolve => setTimeout(resolve, 550, null))]);
+    if (run !== generation || !introPlaying) return;
+    try {
+      renderer = window.createPondRenderer(canvas, photo);
+      if (!photo && renderer.setBackground) loadPhoto().then(image => {
+        if (image && run === generation && renderer) renderer.setBackground(image);
+      });
+      resize();
+      renderer.render(0);
+    } catch {
+      renderer = null;
+      layer.dataset.fallback = 'true';
+    }
+    startTime = performance.now();
+    frame = requestAnimationFrame(paint);
+  }
+
+  finishOpening = finish;
+  skip.addEventListener('click', finish);
+  for (const button of replayButtons) button.addEventListener('click', () => play(button));
+  window.addEventListener('resize', resize);
+  document.addEventListener('visibilitychange', () => {
+    if (!introPlaying) return;
+    if (document.hidden) cancelAnimationFrame(frame);
+    else if (startTime) { cancelAnimationFrame(frame); frame = requestAnimationFrame(paint); }
+  });
+  motion.addEventListener('change', () => { if (motion.matches) finish(); });
+  document.addEventListener('keydown', event => {
+    if (!introPlaying) return;
+    if (event.key === 'Escape') { event.preventDefault(); finish(); }
+    if (event.key === 'Tab') { event.preventDefault(); focusSafe(skip); }
+  });
+  let seen = false;
+  try { seen = localStorage.getItem(seenKey) === 'seen'; } catch {}
+  const preview = new URLSearchParams(location.search).get('intro') === 'pond';
+  if ((!seen || preview) && !wantsGift() && (!location.hash || location.hash === '#home')) play(null);
+})();
