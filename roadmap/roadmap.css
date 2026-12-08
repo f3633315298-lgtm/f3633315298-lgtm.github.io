@@ -132,3 +132,15 @@ h1,h2,h3,h4,.year-number,.brand { font-family: var(--serif); }
   .direction dt { margin-top: .2rem; }
   a { color: #222; }
 }
+
+/* Keep the four years in reach while reading long semesters on a phone. */
+@media screen and (max-width: 46rem) {
+  .atlas { gap: 1.5rem; }
+  .atlas.switchable .index-column { position: sticky; top: 0; z-index: 2; align-self: start; background: var(--paper); border-bottom: 1px solid var(--line); padding-block: .3rem; }
+  .switchable .index-inner h2 { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .switchable .year-list { grid-template-columns: repeat(4,minmax(0,1fr)); border-top: 0; margin: 0; }
+  .switchable .year-link { min-height: 2.85rem; display: grid; place-content: center; border: 0; padding: .45rem .25rem; }
+  .switchable .year-label { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  .switchable .year-link[aria-current]::before { inset: auto 15% 0; width: 70%; height: 2px; }
+  .switchable .year-sheet { scroll-margin-top: 4.25rem; }
+}
