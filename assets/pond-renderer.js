@@ -141,6 +141,58 @@ void bead(vec3 ro,vec3 rd,vec3 center,vec3 radii,inout float nearest,inout vec3 
   color=glass; nearest=distance;
 }
 
+// A surface of revolution with a rounded base, a full lower belly and a pinched tip.
+// Height u runs from the bottom (0) to the tip (1); the widest section is at u=1/4.
+float dropSurface(vec3 p,float radius,float height) {
+  float u=clamp(p.y/height,0.,1.);
+  float taper=1.-u;
+  return dot(p.xz,p.xz)/(radius*radius)-(256./27.)*u*taper*taper*taper;
+}
+
+void fallingDrop(vec3 ro,vec3 rd,float bottom,float radius,float height,inout float nearest,inout vec3 color) {
+  vec3 origin=ro-vec3(0.,bottom,0.);
+  // Clip the ray to the narrow cylinder around this drop before sampling the profile.
+  float a=dot(rd.xz,rd.xz), b=dot(origin.xz,rd.xz);
+  float disc=b*b-a*(dot(origin.xz,origin.xz)-radius*radius);
+  if(disc<=0. || abs(rd.y)<.0001) return;
+  vec2 cap=(vec2(0.,height)-origin.y)/rd.y;
+  float root=sqrt(disc);
+  float entry=max(max((-b-root)/a,min(cap.x,cap.y)),0.);
+  float exitD=min(min((-b+root)/a,max(cap.x,cap.y)),nearest);
+  if(exitD<=entry) return;
+  float lo=entry, hi=entry;
+  bool hit=false;
+  for(int i=1;i<=28;i++) {
+    hi=mix(entry,exitD,float(i)/28.);
+    if(dropSurface(origin+rd*hi,radius,height)<=0.) { hit=true; break; }
+    lo=hi;
+  }
+  if(!hit) return;
+  for(int i=0;i<6;i++) {
+    float mid=.5*(lo+hi);
+    if(dropSurface(origin+rd*mid,radius,height)>0.) lo=mid; else hi=mid;
+  }
+  nearest=.5*(lo+hi);
+  vec3 p=origin+rd*nearest;
+  float u=clamp(p.y/height,0.,1.), taper=1.-u;
+  vec3 n=normalize(vec3(2.*p.x/sq(radius),-(256./27.)*sq(taper)*(1.-4.*u)/height,2.*p.z/sq(radius)));
+  vec3 rayThrough=refract(rd,n,1./1.333), rayMirror=reflect(rd,n);
+  float grazing=1.-max(dot(-rd,n),0.);
+  vec3 lens=sky(rayThrough), mirror=sky(rayMirror);
+  if(hasPhoto) {
+    vec2 uv=gl_FragCoord.xy/resolution;
+    lens=imageAt(uv+vec2(rayThrough.x*resolution.y/resolution.x,rayThrough.y)*.33);
+    mirror=imageAt(vec2(.5+.47*rayMirror.x,.58+.40*rayMirror.y));
+  }
+  float rim=pow(grazing,2.2);
+  color=mix(lens*vec3(.89,1.01,1.07),mirror,.05+.91*rim);
+  vec3 softbox=normalize(vec3(-.56,.68,.46));
+  float glint=max(dot(n,normalize(softbox-rd)),0.);
+  color+=vec3(.70,.81,.78)*pow(glint,38.)+vec3(.98,.82,.50)*pow(glint,165.);
+  color+=vec3(.68,.67,.51)*rim;
+  color+=vec3(.57,.39,.19)*bell((u-.09+.065*p.x/radius)/.045)*bell(p.x/(.84*radius));
+}
+
 void main() {
   vec2 uv=(gl_FragCoord.xy-.5*resolution)/resolution.y;
   vec3 ro=vec3(0.,1.48,3.35); vec3 f=normalize(vec3(0.,.45,0.)-ro);
@@ -186,9 +238,9 @@ void main() {
   }
   if(dt<.07) {
     float fall=clamp(seconds/1.8,0.,1.);
-    float squash=smoothstep(-.07,.07,dt);
-    float y=.112+1.29*(1.-fall*fall)-max(0.,dt)*2.15;
-    bead(ro,rd,vec3(0.,y,0.),vec3(.111+.027*squash,.118+.015*fall-.058*squash,.111+.027*squash),nearest,color);
+    float squash=smoothstep(-.065,.07,dt);
+    float bottom=.73*(1.-fall*fall)-max(0.,dt)*2.5;
+    fallingDrop(ro,rd,bottom,.126+.041*squash,(.466+.030*fall)*(1.-.79*squash),nearest,color);
   }
   if(dt>.07&&dt<.97) {
     for(int i=0;i<9;i++) {
@@ -333,6 +385,35 @@ void main() {
     ctx.restore();
   }
 
+  function fallingDrop2D(ctx,plate,x,bottom,radius,height) {
+    ctx.save();
+    ctx.translate(x,bottom);
+    ctx.scale(radius,height);
+    // Both flanks leave the tip vertically and turn out into the lower belly.
+    const outline=new Path2D();
+    outline.moveTo(0,-1);
+    outline.bezierCurveTo(.03,-.79,.39,-.63,.75,-.48);
+    outline.bezierCurveTo(1.23,-.28,1.03,-.06,.48,-.016);
+    outline.bezierCurveTo(.19,.007,-.19,.007,-.48,-.016);
+    outline.bezierCurveTo(-1.03,-.06,-1.23,-.28,-.75,-.48);
+    outline.bezierCurveTo(-.39,-.63,-.03,-.79,0,-1);
+    outline.closePath();
+    ctx.clip(outline);
+    ctx.save(); ctx.translate(0,-.45); ctx.rotate(Math.PI);
+    ctx.drawImage(plate,-1.7,-.76,3.4,1.75); ctx.restore();
+    const tint=ctx.createLinearGradient(-1,-.6,.9,-.35);
+    tint.addColorStop(0,'#eaf5efa6'); tint.addColorStop(.2,'#28434d80');
+    tint.addColorStop(.40,'#bad2ce33'); tint.addColorStop(.68,'#e9dfbf36');
+    tint.addColorStop(.89,'#1735408f'); tint.addColorStop(1,'#f5deabe0');
+    ctx.fillStyle=tint; ctx.fillRect(-1.2,-1.01,2.4,1.03);
+    ctx.strokeStyle='#deede9bd'; ctx.lineWidth=.045; ctx.stroke(outline);
+    ctx.lineCap='round'; ctx.strokeStyle='#faf3dcdf'; ctx.lineWidth=.057;
+    ctx.beginPath(); ctx.moveTo(-.31,-.65); ctx.bezierCurveTo(-.40,-.60,-.69,-.48,-.73,-.41); ctx.stroke();
+    ctx.strokeStyle='#ffddb0cb'; ctx.lineWidth=.047;
+    ctx.beginPath(); ctx.moveTo(-.64,-.10); ctx.bezierCurveTo(-.33,-.05,.15,-.047,.38,-.076); ctx.stroke();
+    ctx.restore();
+  }
+
   function drawRing(ctx,plate,x,y,rx,ry,alpha,width) {
     if(rx<=1||ry<=.5||alpha<.001) return;
     ctx.save(); ctx.beginPath(); ctx.ellipse(x,y,rx,ry,0,0,circle);
@@ -405,14 +486,17 @@ void main() {
       }
     }
     if(dt<.07) {
-      const fall=clamp01(t/1.8), squash=clamp01((dt+.07)/.14);
-      const dropY=y-unit*(.037+.455*(1-fall*fall)-Math.max(0,dt)*.72);
-      drop2D(ctx,plate,x,dropY,unit*(.037+.009*squash),unit*(.039+.005*fall-.019*squash));
+      const fall=clamp01(t/1.8), fraction=clamp01((dt+.065)/.135);
+      const squash=fraction*fraction*(3-2*fraction);
+      const bottom=y-unit*.25*(1-fall*fall)+unit*Math.max(0,dt)*.8;
+      const height=unit*(.157+.01*fall)*(1-.79*squash);
+      fallingDrop2D(ctx,plate,x,Math.min(bottom,y),unit*(.043+.014*squash),Math.min(height,Math.max(0,height+y-bottom)));
     }
   }
 
   window.createPondRenderer = function createPondRenderer(canvas,backgroundImage=null) {
     const ctx=canvas.getContext('2d',{alpha:false});
+    if (!ctx) throw new Error('Canvas rendering unavailable');
     let gpu=null;
     try { gpu=waterShader(); } catch { /* Canvas water is also available without WebGL. */ }
     let image=backgroundImage, backing=null, backingImage=null, destroyed=false;
@@ -430,7 +514,7 @@ void main() {
       resize,
       setBackground(nextImage) { image=nextImage; },
       render(seconds) {
-        if(destroyed||!ctx) return;
+        if(destroyed) return;
         const t=Math.max(0,Math.min(6.3,Number(seconds)||0));
         const ready=image&&('naturalWidth' in image?image.complete&&image.naturalWidth>0:image.width>0)?image:null;
         if(gpu&&gpu.render(ctx,w,h,t,ready)) return;

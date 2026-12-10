@@ -6,11 +6,11 @@
   const replayButtons = Array.from(document.querySelectorAll('[data-pond-replay]'));
   const length = 6300;
   const sourceWords = Array.from(layer.querySelectorAll('.pond-word'));
-  const finalLetters = Array.from(layer.querySelectorAll('.pond-monogram span'));
+  const finalLetters = Array.from(layer.querySelectorAll('.pond-monogram [data-letter]'));
   const monogram = layer.querySelector('.pond-monogram');
   let letterMoves = [];
   const today = new Date();
-  const seenKey = ['shiguang', 'pond-v1', today.getFullYear(), today.getMonth() + 1, today.getDate()].join(':');
+  const seenKey = ['shiguang', 'pond-v2', today.getFullYear(), today.getMonth() + 1, today.getDate()].join(':');
   let renderer = null;
   let frame = 0;
   let safetyTimer = 0;
@@ -46,7 +46,7 @@
         initial, tail: word.lastElementChild,
         dx: to.x + to.width / 2 - from.x - from.width / 2,
         dy: to.y + to.height / 2 - from.y - from.height / 2,
-        scale: from.height ? to.height / from.height : 1
+        scale: from.height ? Math.min(1.25, to.height / from.height) : 1
       };
     });
   }
@@ -54,7 +54,8 @@
   function paintLetters(seconds) {
     const fraction = Math.max(0, Math.min(1, (seconds - 1.8) / .62));
     const travel = 1 - Math.pow(1 - fraction, 3);
-    const reveal = Math.max(0, Math.min(1, (fraction - .64) / .34));
+    const blend = Math.max(0, Math.min(1, (fraction - .48) / .48));
+    const reveal = blend * blend * (3 - 2 * blend);
     monogram.style.opacity = String(reveal);
     for (const letter of letterMoves) {
       letter.initial.style.transform = 'translate(' + letter.dx * travel + 'px,' + letter.dy * travel + 'px) scale(' + (1 + (letter.scale - 1) * travel) + ')';
