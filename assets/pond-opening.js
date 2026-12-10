@@ -4,13 +4,16 @@
   const canvas = document.getElementById('openingCanvas');
   const skip = document.getElementById('skipOpening');
   const replayButtons = Array.from(document.querySelectorAll('[data-pond-replay]'));
-  const length = 6300;
+  const fallSeconds = 1.55;
+  const sceneImpact = 1.8;
+  const durationSeconds = fallSeconds + 4.5;
+  layer.style.setProperty('--pond-fall-time', fallSeconds + 's');
   const sourceWords = Array.from(layer.querySelectorAll('.pond-word'));
   const finalLetters = Array.from(layer.querySelectorAll('.pond-monogram [data-letter]'));
   const monogram = layer.querySelector('.pond-monogram');
   let letterMoves = [];
   const today = new Date();
-  const seenKey = ['shiguang', 'pond-v2', today.getFullYear(), today.getMonth() + 1, today.getDate()].join(':');
+  const seenKey = ['shiguang', 'pond-v3', today.getFullYear(), today.getMonth() + 1, today.getDate()].join(':');
   let renderer = null;
   let frame = 0;
   let safetyTimer = 0;
@@ -52,7 +55,7 @@
   }
 
   function paintLetters(seconds) {
-    const fraction = Math.max(0, Math.min(1, (seconds - 1.8) / .62));
+    const fraction = Math.max(0, Math.min(1, (seconds - sceneImpact) / .62));
     const travel = 1 - Math.pow(1 - fraction, 3);
     const blend = Math.max(0, Math.min(1, (fraction - .48) / .48));
     const reveal = blend * blend * (3 - 2 * blend);
@@ -83,17 +86,21 @@
 
   function paint(now) {
     if (!introPlaying || document.hidden) return;
-    const seconds = (now - startTime) / 1000;
-    if (seconds >= length / 1000) { finish(); return; }
-    const phase = seconds < 1.8 ? 'fall' : seconds < 2.18 ? 'crown' : seconds < 3.38 ? 'rebound' : seconds < 4.55 ? 'ripples' : 'title';
+    const elapsed = (now - startTime) / 1000;
+    if (elapsed >= durationSeconds) { finish(); return; }
+    // Retiming ends at contact so the splash and lettering keep their original pace.
+    const seconds = elapsed < fallSeconds
+      ? elapsed * sceneImpact / fallSeconds
+      : sceneImpact + (elapsed - fallSeconds);
+    const phase = seconds < sceneImpact ? 'fall' : seconds < 2.18 ? 'crown' : seconds < 3.38 ? 'rebound' : seconds < 4.55 ? 'ripples' : 'title';
     if (layer.dataset.phase !== phase) layer.dataset.phase = phase;
     if (renderer) {
       try { renderer.render(seconds); }
       catch { renderer.destroy(); renderer = null; layer.dataset.fallback = 'true'; }
     }
     paintLetters(seconds);
-    layer.style.setProperty('--pond-progress', String(seconds * 1000 / length));
-    layer.style.setProperty('--pond-fade', String(Math.min(1, (length / 1000 - seconds) / .62)));
+    layer.style.setProperty('--pond-progress', String(elapsed / durationSeconds));
+    layer.style.setProperty('--pond-fade', String(Math.min(1, (durationSeconds - elapsed) / .62)));
     frame = requestAnimationFrame(paint);
   }
 
@@ -115,7 +122,7 @@
     syncLayers();
     focusSafe(skip);
     try { localStorage.setItem(seenKey, 'seen'); } catch {}
-    safetyTimer = setTimeout(finish, length + 1100);
+    safetyTimer = setTimeout(finish, durationSeconds * 1000 + 1100);
     const photo = await Promise.race([loadPhoto(), new Promise(resolve => setTimeout(resolve, 550, null))]);
     if (run !== generation || !introPlaying) return;
     try {
