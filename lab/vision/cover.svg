@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 320" width="720" height="320" role="img" aria-label="一个 8×8 的手写数字 7，经过神经网络，被识别为 7">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#12303a"/>
+      <stop offset="1" stop-color="#0c1c24"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".78" cy=".72" r=".6">
+      <stop offset="0" stop-color="#d98262" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#d98262" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="720" height="320" fill="url(#bg)"/>
+  <rect width="720" height="320" fill="url(#glow)"/>
+
+  <!-- 8x8 像素图：数字 7 -->
+  <g transform="translate(60 72)" fill="#1b3a44">
+    <rect width="176" height="176" rx="3" fill="#0e242c" stroke="#2e5560" stroke-width="1"/>
+    <g fill="#f0c58f">
+      <rect x="0" y="0" width="154" height="22"/>
+      <rect x="132" y="22" width="22" height="22"/>
+      <rect x="110" y="44" width="22" height="22"/>
+      <rect x="88" y="66" width="22" height="22"/>
+      <rect x="66" y="88" width="22" height="22"/>
+      <rect x="66" y="110" width="22" height="22"/>
+      <rect x="44" y="132" width="22" height="22"/>
+      <rect x="44" y="154" width="22" height="22"/>
+    </g>
+    <g stroke="#2e5560" stroke-width=".6" opacity=".7">
+      <path d="M22 0V176M44 0V176M66 0V176M88 0V176M110 0V176M132 0V176M154 0V176"/>
+      <path d="M0 22H176M0 44H176M0 66H176M0 88H176M0 110H176M0 132H176M0 154H176"/>
+    </g>
+  </g>
+
+  <!-- 网络连线 -->
+  <g stroke="#7fb3ad" stroke-width=".8" opacity=".28" fill="none">
+    <path d="M236 160L350 100M236 160L350 130M236 160L350 160M236 160L350 190M236 160L350 220"/>
+    <path d="M350 100L460 115M350 100L460 145M350 100L460 175M350 100L460 205"/>
+    <path d="M350 130L460 115M350 130L460 145M350 130L460 175M350 130L460 205"/>
+    <path d="M350 160L460 115M350 160L460 145M350 160L460 175M350 160L460 205"/>
+    <path d="M350 190L460 115M350 190L460 145M350 190L460 175M350 190L460 205"/>
+    <path d="M350 220L460 115M350 220L460 145M350 220L460 175M350 220L460 205"/>
+  </g>
+  <g stroke="#d98262" stroke-width="1.3" opacity=".8" fill="none">
+    <path d="M460 115L586 207M460 145L586 207M460 175L586 207M460 205L586 207"/>
+  </g>
+
+  <!-- 节点 -->
+  <g fill="#0e242c" stroke="#9cd0c6" stroke-width="1.4">
+    <circle cx="350" cy="100" r="7"/><circle cx="350" cy="130" r="7"/><circle cx="350" cy="160" r="7"/><circle cx="350" cy="190" r="7"/><circle cx="350" cy="220" r="7"/>
+    <circle cx="460" cy="115" r="7"/><circle cx="460" cy="145" r="7"/><circle cx="460" cy="175" r="7"/><circle cx="460" cy="205" r="7"/>
+  </g>
+
+  <!-- 输出：十个数字的概率 -->
+  <g font-family="Georgia, serif" font-size="11" fill="#8fb0ab" text-anchor="end">
+    <text x="574" y="71">0</text><text x="574" y="91">1</text><text x="574" y="111">2</text><text x="574" y="131">3</text><text x="574" y="151">4</text>
+    <text x="574" y="171">5</text><text x="574" y="191">6</text><text x="574" y="211" fill="#f0c58f" font-size="13">7</text><text x="574" y="231">8</text><text x="574" y="251">9</text>
+  </g>
+  <g fill="#3a6670">
+    <rect x="586" y="62" width="18" height="10" rx="2"/>
+    <rect x="586" y="82" width="12" height="10" rx="2"/>
+    <rect x="586" y="102" width="22" height="10" rx="2"/>
+    <rect x="586" y="122" width="16" height="10" rx="2"/>
+    <rect x="586" y="142" width="14" height="10" rx="2"/>
+    <rect x="586" y="162" width="20" height="10" rx="2"/>
+    <rect x="586" y="182" width="10" height="10" rx="2"/>
+    <rect x="586" y="232" width="24" height="10" rx="2"/>
+    <rect x="586" y="252" width="38" height="10" rx="2"/>
+  </g>
+  <rect x="586" y="202" width="96" height="10" rx="2" fill="#d98262"/>
+</svg>
