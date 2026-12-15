@@ -15,9 +15,11 @@
 
   function restoreYear() {
     const hash = location.hash;
-    if (sheets.has(hash)) {
-      selectYear(hash);
-      sheets.get(hash).scrollIntoView({block: 'start'});
+    const target = document.getElementById(hash.slice(1));
+    const sheet = target?.closest('.year-sheet');
+    if (sheet) {
+      selectYear('#' + sheet.id);
+      target.scrollIntoView({block: 'start'});
     } else if (!hash || !navigation.querySelector('[aria-current]')) {
       selectYear(links[0].hash);
     }

@@ -211,3 +211,139 @@ html[data-sky="home"] #personal {
 .envelope::after { content: "✧"; font-family: Georgia,serif; }
 .winter-letter { grid-template-columns: minmax(0,44rem); justify-content: center; }
 .letter-sheet { max-width: none; }
+
+#personal .vision-project {
+  grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: stretch;
+  background: #182b31; border-color: #506364; text-decoration: none;
+}
+.vision-plate { display: grid; align-items: center; background: #11282d; overflow: hidden; }
+.vision-plate img { display: block; width: 100%; height: auto; }
+#personal .vision-project .project-info { align-self: center; padding: clamp(1.3rem,3.1vw,3rem); }
+#personal .vision-project h3 { color: #fff0d8; font-size: clamp(1.55rem,2.9vw,2.5rem); letter-spacing: .035em; }
+#personal .vision-project p { margin-block: .55rem 1rem; max-width: 23em; color: #d5dedb; }
+.vision-action { display: inline-flex; align-items: center; gap: .7rem; color: #b9e0d4; font-size: .95rem; }
+.vision-project:is(:hover,:focus-visible) .vision-action { text-decoration: underline; text-underline-offset: .3em; }
+@media (max-width: 650px) {
+  #personal .vision-project { grid-template-columns: 1fr; }
+}
+
+
+/* ───────── Documentary layer · 首页 ─────────
+   保持深夜的深邃：以暖陶土色作点缀，电影感构图、胶片颗粒、章节编号、缓慢浮现。 */
+html[data-sky="home"] #personal {
+  --serif: "Newsreader", "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", Georgia, SimSun, serif;
+  --clay: #d98262; --clay-soft: #e9a98c; --ember: #f0c58f;
+  --rule: #d9a58a38;
+  --accent: var(--clay-soft);
+}
+
+/* 顶栏 */
+html[data-sky="home"] #personal header { border-bottom: 1px solid var(--rule); }
+html[data-sky="home"] #personal header .brand { letter-spacing: .22em; }
+html[data-sky="home"] #personal .brand-star { color: var(--clay); }
+html[data-sky="home"] #personal header nav a { letter-spacing: .08em; }
+html[data-sky="home"] #personal header nav a.active { color: var(--clay-soft); }
+html[data-sky="home"] #personal nav a:after { background: var(--clay); }
+html[data-sky="home"] #personal .gift-link { border-color: #d9826266; color: var(--ember); }
+html[data-sky="home"] #personal .gift-link:hover { background: #d982622b; }
+
+/* 封面：宽银幕、暖色调色、缓慢推镜、颗粒与暗角 */
+html[data-sky="home"] #personal .mountain-cover {
+  min-height: clamp(27rem, 42vw, 40rem); border: 0; border-radius: 2px;
+  box-shadow: 0 30px 80px #02060d80;
+}
+html[data-sky="home"] #personal .cover-landscape {
+  filter: saturate(.86) contrast(1.06) sepia(.16) brightness(.94);
+  transform-origin: 56% 55%;
+  animation: doc-drift 36s ease-in-out infinite alternate;
+}
+@keyframes doc-drift { from { transform: scale(1.02); } to { transform: scale(1.1) translate3d(-1.2%, -.8%, 0); } }
+html[data-sky="home"] #personal .mountain-cover::before {
+  background:
+    linear-gradient(180deg, #03060b 0, transparent 7%, transparent 93%, #03060b 100%),
+    radial-gradient(ellipse 120% 90% at 50% 45%, transparent 45%, #03060bb8 100%),
+    linear-gradient(90deg, #0a121ff0 0%, #0d1824c4 26%, #1a1a2040 54%, transparent 80%),
+    linear-gradient(0deg, #1a0e0a66, transparent 38%);
+}
+html[data-sky="home"] #personal .mountain-cover::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  opacity: .2; mix-blend-mode: overlay;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+html[data-sky="home"] #personal .byline { color: var(--clay-soft); font-family: "Newsreader", Georgia, serif; letter-spacing: .16em; text-transform: uppercase; font-size: .95rem; }
+html[data-sky="home"] #personal .byline::before { background: var(--clay); width: 3rem; }
+html[data-sky="home"] #personal .cover-copy h1 { font-weight: 300; letter-spacing: .2em; text-shadow: 0 4px 40px #02060dcc; }
+html[data-sky="home"] #personal .cover-verse { border-left: 1px solid var(--clay); padding-left: 1.1rem; font-weight: 300; letter-spacing: .16em; line-height: 1.9; }
+html[data-sky="home"] #personal .cover-actions .solid-link { background: var(--clay); border-color: var(--clay); color: #1b0f0a; }
+html[data-sky="home"] #personal .cover-actions .solid-link:hover { background: var(--clay-soft); border-color: var(--clay-soft); }
+html[data-sky="home"] #personal .letter-link { text-decoration-color: #d9826299; }
+html[data-sky="home"] #personal .mountain-credit { font-family: "Newsreader", Georgia, serif; font-style: italic; letter-spacing: .04em; color: #f5e7d0cc; }
+
+/* 题记 */
+html[data-sky="home"] #personal .margin-quote { border-bottom-color: var(--rule); padding-block: 1rem; }
+html[data-sky="home"] #personal .margin-quote blockquote { font-weight: 300; letter-spacing: .14em; }
+html[data-sky="home"] #personal .margin-quote > a,
+html[data-sky="home"] #personal .quote-drawer summary,
+html[data-sky="home"] #personal .study-home-link { color: var(--ember); }
+
+/* 章节：编号 + 细线，像纪录片的章节卡 */
+html[data-sky="home"] #personal main { counter-reset: chap; }
+html[data-sky="home"] #personal .section-head { border-bottom: 1px solid var(--rule); padding-bottom: 1rem; margin-bottom: 1.6rem; align-items: flex-end; }
+html[data-sky="home"] #personal .section-head h2 { font-weight: 300; letter-spacing: .16em; }
+html[data-sky="home"] #personal .section-head h2::before {
+  counter-increment: chap; content: "CHAPTER 0" counter(chap);
+  display: block; margin-bottom: .7rem; color: var(--clay);
+  font: 500 .7rem/1 "Newsreader", Georgia, serif; letter-spacing: .38em;
+}
+
+/* 卡片：保留深蓝夜色，换成暖色细边 */
+html[data-sky="home"] #personal .study-door { background: #121a26d9; }
+html[data-sky="home"] #personal .map-preview { background: linear-gradient(115deg, #14222ae6, #121b27e6); }
+html[data-sky="home"] #personal .desk-spread { border-color: var(--rule); }
+html[data-sky="home"] #personal .map-years a { border-top-color: #d9826266; }
+html[data-sky="home"] #personal .map-years a::before { background: var(--clay); }
+html[data-sky="home"] #personal .map-years b,
+html[data-sky="home"] #personal .door-actions a { color: var(--ember); }
+html[data-sky="home"] #personal .project { background: #121a26d9; border-color: var(--rule); transition: transform var(--dur-m), border-color var(--dur-m), box-shadow var(--dur-m); }
+html[data-sky="home"] #personal .project:hover { border-color: #d98262aa; box-shadow: 0 24px 50px #02060d66; }
+html[data-sky="home"] #personal .vision-project { background: #121c22d9; border-color: var(--rule); }
+html[data-sky="home"] #personal .vision-action { color: var(--clay-soft); }
+html[data-sky="home"] #personal .solid-link { background: var(--clay); border-color: var(--clay); color: #1b0f0a; }
+html[data-sky="home"] #personal .solid-link:hover { background: var(--clay-soft); border-color: var(--clay-soft); }
+html[data-sky="home"] #personal .tags { color: var(--ember); }
+html[data-sky="home"] #personal .note { border-top-color: var(--rule); }
+html[data-sky="home"] #personal .note:hover h3 { color: var(--clay-soft); }
+html[data-sky="home"] #personal .journal-verse { background: #121b28e6; border-left-color: var(--clay); }
+html[data-sky="home"] #personal .journal-verse .echo { color: #1b2736; }
+html[data-sky="home"] #personal .more-quotes figure { border-left-color: #d9826280; }
+html[data-sky="home"] #personal .more-quotes figcaption { color: var(--ember); }
+html[data-sky="home"] #personal .study-section form button { background: var(--clay); color: #1b0f0a; }
+html[data-sky="home"] #personal .study-columns > div,
+html[data-sky="home"] #personal .book-shelf,
+html[data-sky="home"] #personal .quote-drawer { border-color: var(--rule); }
+
+/* 来信：暖色信纸，作为夜里唯一亮着的一盏灯 */
+html[data-sky="home"] #personal .winter-letter { background: #efe4cf; border-top: 3px double var(--clay); box-shadow: 0 30px 80px #02060d80, 0 0 120px #d9826222; }
+html[data-sky="home"] #personal .letter-sheet h2 { font-weight: 400; }
+html[data-sky="home"] #personal .letter-sheet .letter-signature { color: #8a4a35; }
+html[data-sky="home"] #personal .pond-print figcaption { font-style: italic; letter-spacing: .08em; }
+
+html[data-sky="home"] #personal .footer { border-top-color: var(--rule); }
+html[data-sky="home"] #personal .footer-verse blockquote { font-weight: 300; letter-spacing: .12em; }
+
+/* 滚动时缓慢浮现（仅支持滚动驱动动画的浏览器；减少动态效果时关闭） */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    html[data-sky="home"] #personal :is(.desk-spread, .section, .quote-drawer, .winter-letter) {
+      animation: doc-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 40%;
+    }
+    @keyframes doc-rise { from { opacity: 0; transform: translateY(32px); } to { opacity: 1; transform: none; } }
+  }
+}
+@media (prefers-reduced-motion: reduce) { html[data-sky="home"] #personal .cover-landscape { animation: none; } }
+@media (max-width: 650px) {
+  html[data-sky="home"] #personal .mountain-cover { min-height: 27rem; }
+  html[data-sky="home"] #personal .cover-copy h1 { letter-spacing: .14em; }
+  html[data-sky="home"] #personal .section-head h2 { letter-spacing: .1em; }
+}
+@media print { html[data-sky="home"] #personal .mountain-cover::after { display: none; } }

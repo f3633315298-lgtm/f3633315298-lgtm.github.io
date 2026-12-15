@@ -63,6 +63,8 @@ h1,h2,h3,h4,.year-number,.brand { font-family: var(--serif); }
 .topics>div + div { margin-top: 1rem; }
 .topics dt,.direction dt { color: var(--ink); font-weight: 650; }
 .topics dd,.direction dd { margin-top: .2rem; color: var(--body); line-height: 1.85; }
+.topics [id] { scroll-margin-top: 4.5rem; }
+.topics a.project-reading { display: inline-flex; align-items: center; gap: .5rem; padding: .55rem 0; font-weight: 600; }
 .connection { padding: 1rem 1.25rem; margin-top: 1.8rem; border-left: 3px solid #849e80; background: #eaf0e4; }
 .connection h4 { font-size: 1.05rem; color: #294e43; }
 .connection p { margin-top: .35rem; color: var(--body); }

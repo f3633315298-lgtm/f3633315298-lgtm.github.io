@@ -8,6 +8,8 @@ void main() { gl_Position = vec4(aPosition, 0., 1.); }`;
 precision highp float;
 uniform vec2 resolution;
 uniform float seconds;
+uniform int tapCount;
+uniform vec3 tapEvents[3];
 uniform sampler2D photo;
 uniform bool hasPhoto;
 uniform vec2 photoCrop;
@@ -208,6 +210,17 @@ void main() {
     vec3 p=ro+rd*nearest;
     float rings=0.;
     vec2 slope=pondSlope(p.xz,seconds,1.-smoothstep(7.,22.,nearest),rings);
+    for(int i=0;i<3;i++) {
+      if(i>=tapCount) break;
+      vec3 tap=tapEvents[i];
+      // Reconstruct the point on the pond under the finger with this camera.
+      vec3 tapRay=f*1.18+(tap.x-.5)*resolution.x/resolution.y*right+(.5-tap.y)*up;
+      vec2 offset=p.xz-(ro.xz-ro.y*tapRay.xz/tapRay.y);
+      float r=length(offset), age=seconds-tap.z;
+      float ring=rippleSlope(r,age,1.5,.21+.12*age,17.,.044)*(1.-smoothstep(.72,1.4,age));
+      slope+=offset/max(r,.012)*ring;
+      rings+=ring;
+    }
     if(dt>0.&&dt<1.65&&dot(p.xz,p.xz)<.34) {
       float e=.003;
       slope+=vec2(splashHeight(p.xz+vec2(e,0.),dt)-splashHeight(p.xz-vec2(e,0.),dt),splashHeight(p.xz+vec2(0.,e),dt)-splashHeight(p.xz-vec2(0.,e),dt))/(2.*e);
@@ -294,6 +307,9 @@ void main() {
     gl.vertexAttribPointer(position,2,gl.FLOAT,false,0,0);
     const size = gl.getUniformLocation(program,'resolution');
     const clock = gl.getUniformLocation(program,'seconds');
+    const tapCount = gl.getUniformLocation(program,'tapCount');
+    const tapEvents = gl.getUniformLocation(program,'tapEvents[0]');
+    const tapValues = new Float32Array(9);
     const photoFlag = gl.getUniformLocation(program,'hasPhoto');
     const photoCrop = gl.getUniformLocation(program,'photoCrop');
     const tex = gl.createTexture();
@@ -306,7 +322,7 @@ void main() {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
     let previous=null, photoReady=false;
     return {
-      render(ctx,w,h,t,image) {
+      render(ctx,w,h,t,image,taps) {
         if (gl.isContextLost()) return false;
         if (image!==previous) {
           previous=image;
@@ -322,6 +338,15 @@ void main() {
         gl.viewport(0,0,w,h);
         gl.uniform2f(size,w,h);
         gl.uniform1f(clock,t);
+        gl.uniform1i(tapCount,taps.length);
+        if (taps.length) {
+          for (let i=0;i<taps.length;i++) {
+            tapValues[3*i]=taps[i].x;
+            tapValues[3*i+1]=taps[i].y;
+            tapValues[3*i+2]=taps[i].seconds;
+          }
+          gl.uniform3fv(tapEvents,tapValues);
+        }
         gl.uniform1i(photoFlag,photoReady?1:0);
         if (photoReady) {
           const aspect = (image.naturalWidth || image.width) / (image.naturalHeight || image.height);
@@ -513,13 +538,19 @@ void main() {
     return {
       resize,
       setBackground(nextImage) { image=nextImage; },
-      render(seconds) {
+      render(seconds,taps=[]) {
         if(destroyed) return;
-        const t=Math.max(0,Math.min(6.3,Number(seconds)||0));
+        const t=Math.max(0,Number(seconds)||0);
         const ready=image&&('naturalWidth' in image?image.complete&&image.naturalWidth>0:image.width>0)?image:null;
-        if(gpu&&gpu.render(ctx,w,h,t,ready)) return;
+        if(gpu&&gpu.render(ctx,w,h,t,ready,taps)) return;
         if(!backing||backingImage!==ready) { backing=makePlate(w,h,ready); backingImage=ready; }
         drawPool2D(ctx,backing,w,h,t);
+        for (const tap of taps) {
+          const age=t-tap.seconds;
+          const radius=h*(.16+.16*tap.y)*age;
+          const alpha=clamp01(age/.07)*clamp01(1-age/1.4);
+          drawRing(ctx,backing,w*tap.x,h*tap.y,radius,radius*(.16+.24*tap.y),alpha,h*.006);
+        }
       },
       destroy() { destroyed=true; if(gpu) gpu.destroy(); gpu=null; backing=null; image=null; }
     };

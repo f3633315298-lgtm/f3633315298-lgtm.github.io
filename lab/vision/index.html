@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#102b30">
+  <meta name="description" content="在拾光的手写数字实验中，观察一张 8 × 8 图像如何经过卷积神经网络变成十个数字的预测。">
+  <title>模型眼中的世界 · 手写数字实验｜拾光</title>
+  <link rel="stylesheet" href="./lab.css">
+  <script src="./model-data.js" defer></script>
+  <script src="./model.js" defer></script>
+  <script src="./lab.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#samples">跳到样本选择</a>
+  <header class="mast wrap">
+    <nav aria-label="拾光导航">
+      <a class="brand" href="/" aria-label="拾光首页"><span aria-hidden="true">✦</span>拾光</a>
+      <span class="slash" aria-hidden="true">/</span>
+      <a href="/#work">作品集</a>
+    </nav>
+    <a class="map-link" href="/roadmap/#cnn">四年学习地图 <span aria-hidden="true">↗</span></a>
+  </header>
+  <main class="wrap">
+    <section class="intro" aria-labelledby="experiment-title">
+      <p class="category"><span aria-hidden="true"></span>手写数字识别实验</p>
+      <h1 id="experiment-title">模型眼中的世界</h1>
+      <p>一张手写数字只有 64 个像素。选一张，看卷积神经网络觉得它最像几。</p>
+    </section>
+    <section id="samples" class="sample-section" aria-labelledby="sample-heading">
+      <div class="strip-heading"><h2 id="sample-heading">选择笔迹</h2><button type="button" id="mistake" hidden>看一次误识别 <span aria-hidden="true">↗</span></button></div>
+      <div id="gallery" class="gallery" role="group" aria-labelledby="sample-heading"></div>
+      <noscript><p class="warning">请开启 JavaScript，在浏览器中运行这个手写数字模型。</p></noscript>
+      <p id="error" role="alert" hidden></p>
+    </section>
+    <section id="instrument" class="instrument" aria-label="当前样本的输入与预测" hidden>
+      <figure class="input-view">
+        <figcaption><span>输入图像</span><span class="technical">8 × 8 px</span></figcaption>
+        <div class="display">
+          <div class="pixel-frame"><canvas id="digit" width="320" height="320" role="img" aria-label="选中样本的放大像素图"></canvas></div>
+        </div>
+        <div class="input-footer"><span id="sample-position"></span><span class="legend" aria-label="像素亮度由弱到强">弱 <i aria-hidden="true"></i> 强</span></div>
+      </figure>
+      <div class="output-view">
+        <h2 class="board-label">模型的判断</h2>
+        <div class="prediction"><strong id="prediction"></strong><div class="prediction-meta"><span id="outcome"></span><span id="truth"></span></div></div>
+        <div class="score-heading"><h3>最可能的三个数字</h3><span>预测分数</span></div>
+        <ol id="scores" class="scores"></ol>
+        <div class="observation"><h3>观察笔记</h3><p id="note"></p></div>
+      </div>
+    </section>
+    <p role="status" id="announcement" class="sr-only"></p>
+    <section class="method" aria-labelledby="method-heading">
+      <h2 id="method-heading">从笔迹到预测</h2>
+      <div><p>原始笔迹被压缩成 8 × 8 的灰度图。卷积层用同一组小滤镜扫过整张图，提取局部笔画的特征。最后，模型把这些特征换算成 0 到 9 的分数。十个分数加起来为 100%，最高分也可能猜错。</p>
+        <p id="evaluation" hidden></p>
+        <p class="sources">手写样本由 E. Alpaydin 和 C. Kaynak 整理，来自 <a href="https://doi.org/10.24432/C50P49" lang="en">UCI Optical Recognition of Handwritten Digits</a>，采用 <a href="https://creativecommons.org/licenses/by/4.0/" lang="en">CC BY 4.0</a> 许可。页面将像素放大着色，模型在你的浏览器里运行。</p>
+        <a class="read-next" href="/roadmap/#cnn">回到四年地图，继续读卷积网络 <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

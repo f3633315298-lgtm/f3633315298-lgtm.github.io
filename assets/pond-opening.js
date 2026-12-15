@@ -3,10 +3,14 @@
   const layer = document.getElementById('opening');
   const canvas = document.getElementById('openingCanvas');
   const skip = document.getElementById('skipOpening');
+  const water = layer.querySelector('.pond-touch');
   const replayButtons = Array.from(document.querySelectorAll('[data-pond-replay]'));
   const fallSeconds = 1.55;
   const sceneImpact = 1.8;
   const durationSeconds = fallSeconds + 4.5;
+  const rippleSeconds = 1.4;
+  const taps = [];
+  let endSeconds = durationSeconds;
   layer.style.setProperty('--pond-fall-time', fallSeconds + 's');
   const sourceWords = Array.from(layer.querySelectorAll('.pond-word'));
   const finalLetters = Array.from(layer.querySelectorAll('.pond-monogram [data-letter]'));
@@ -75,6 +79,9 @@
     introPlaying = false;
     cancelAnimationFrame(frame);
     clearTimeout(safetyTimer);
+    taps.length = 0;
+    water.hidden = true;
+    water.replaceChildren();
     layer.dataset.state = 'finished';
     if (startTime) layer.dataset.elapsedMs = String(Math.round(performance.now() - startTime));
     layer.hidden = true;
@@ -87,20 +94,24 @@
   function paint(now) {
     if (!introPlaying || document.hidden) return;
     const elapsed = (now - startTime) / 1000;
-    if (elapsed >= durationSeconds) { finish(); return; }
+    if (elapsed >= endSeconds) { finish(); return; }
     // Retiming ends at contact so the splash and lettering keep their original pace.
     const seconds = elapsed < fallSeconds
       ? elapsed * sceneImpact / fallSeconds
       : sceneImpact + (elapsed - fallSeconds);
     const phase = seconds < sceneImpact ? 'fall' : seconds < 2.18 ? 'crown' : seconds < 3.38 ? 'rebound' : seconds < 4.55 ? 'ripples' : 'title';
     if (layer.dataset.phase !== phase) layer.dataset.phase = phase;
+    while (taps.length && seconds - taps[0].seconds >= rippleSeconds) taps.shift();
     if (renderer) {
-      try { renderer.render(seconds); }
+      try { renderer.render(seconds, taps); }
       catch { renderer.destroy(); renderer = null; layer.dataset.fallback = 'true'; }
     }
     paintLetters(seconds);
-    layer.style.setProperty('--pond-progress', String(elapsed / durationSeconds));
-    layer.style.setProperty('--pond-fade', String(Math.min(1, (durationSeconds - elapsed) / .62)));
+    const canTap = layer.dataset.type === 'monogram' && elapsed < endSeconds - .62;
+    if (!canTap && document.activeElement === water) focusSafe(skip);
+    water.hidden = !canTap;
+    layer.style.setProperty('--pond-progress', String(Math.min(1, elapsed / durationSeconds)));
+    layer.style.setProperty('--pond-fade', String(Math.min(1, (endSeconds - elapsed) / .62)));
     frame = requestAnimationFrame(paint);
   }
 
@@ -110,6 +121,7 @@
     introPlaying = true;
     returnFocus = trigger || brand;
     startTime = 0;
+    endSeconds = durationSeconds;
     layer.dataset.state = 'playing';
     layer.dataset.phase = 'fall';
     layer.dataset.fallback = 'false';
@@ -141,6 +153,34 @@
   }
 
   finishOpening = finish;
+  water.addEventListener('click', event => {
+    if (water.hidden || !introPlaying || motion.matches) return;
+    const elapsed = (performance.now() - startTime) / 1000;
+    if (elapsed >= endSeconds - .62) return;
+    const bounds = layer.getBoundingClientRect();
+    const x = event.detail ? (event.clientX - bounds.left) / bounds.width : .5;
+    const y = event.detail ? (event.clientY - bounds.top) / bounds.height : .7;
+    if (taps.length === 3) taps.shift();
+    taps.push({x, y, seconds: sceneImpact + elapsed - fallSeconds});
+    if (!renderer) {
+      const ring = document.createElement('i');
+      const surface = water.getBoundingClientRect();
+      ring.style.left = (bounds.left + x * bounds.width - surface.left) + 'px';
+      ring.style.top = (bounds.top + y * bounds.height - surface.top) + 'px';
+      ring.style.setProperty('--ring-width', (bounds.height * (.22 + .22 * y)) + 'px');
+      ring.style.setProperty('--ring-ratio', String(1 / (.16 + .24 * y)));
+      if (water.children.length === 3) water.firstElementChild.remove();
+      water.appendChild(ring);
+      ring.addEventListener('animationend', () => ring.remove(), {once: true});
+    }
+    // A last touch has time to spread. Repeated taps still lead into the homepage.
+    const nextEnd = Math.min(durationSeconds + rippleSeconds, Math.max(endSeconds, elapsed + rippleSeconds + .3));
+    if (nextEnd > endSeconds) {
+      endSeconds = nextEnd;
+      clearTimeout(safetyTimer);
+      safetyTimer = setTimeout(finish, (endSeconds - elapsed) * 1000 + 550);
+    }
+  });
   skip.addEventListener('click', finish);
   for (const button of replayButtons) button.addEventListener('click', () => play(button));
   window.addEventListener('resize', resize);
@@ -153,7 +193,7 @@
   document.addEventListener('keydown', event => {
     if (!introPlaying) return;
     if (event.key === 'Escape') { event.preventDefault(); finish(); }
-    if (event.key === 'Tab') { event.preventDefault(); focusSafe(skip); }
+    if (event.key === 'Tab') { event.preventDefault(); focusSafe(!water.hidden && document.activeElement === skip ? water : skip); }
   });
   let seen = false;
   try { seen = localStorage.getItem(seenKey) === 'seen'; } catch {}

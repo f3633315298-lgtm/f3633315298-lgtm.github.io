@@ -1,8 +1,9 @@
 /* One photographic sky for the entrance, the mountain and the reading rooms. */
+@import url("https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..500;1,6..72,300..500&family=Noto+Serif+SC:wght@300;400;500;600&display=swap");
 @media screen {
   html[data-sky] {
     --field: url("./galactic-plane.webp");
-    --vault: linear-gradient(110deg, #09152885, #0e172d21 54%, #10172959), var(--field);
+    --vault: radial-gradient(ellipse 90% 42% at 50% 112%, #c8683f38, transparent 70%), linear-gradient(110deg, #09152885, #0e172d21 54%, #10172959), var(--field);
     background-color: #0b1527; background-image: var(--vault); background-position: center; background-size: cover; background-attachment: fixed;
   }
   html[data-sky] body { background: transparent; }
@@ -50,8 +51,8 @@
   html[data-sky]:not([data-sky="home"]) {
     --reading-width: 70rem;
     --reading-gutter: clamp(18px, 4vw, 52px);
-    --reading-paper: #faf9f5;
-    --vault: linear-gradient(105deg,#0a1528dd,#0b172a80 62%,#0c182ba6), var(--field);
+    --reading-paper: #f7f1e5;
+    --vault: radial-gradient(ellipse 90% 36% at 50% 112%, #c8683f2b, transparent 70%), linear-gradient(105deg,#0a1528dd,#0b172a80 62%,#0c182ba6), var(--field);
   }
   html[data-sky] .studybar {
     width: 100%; max-width: none; box-sizing: border-box; margin: 0;
@@ -113,3 +114,30 @@
   [data-sky="article"] main > header > figure { display: flex; gap: 1rem; align-items: center; text-align: left; }
   [data-sky="article"] main > header > figure img { width: 5rem; height: auto; }
 }
+
+
+/* ───────── Documentary layer · 纪录片质感（全站共用）─────────
+   深邃的夜空不变：只加入暖色余烬、胶片颗粒、衬线字体与慢节奏的动效。 */
+@media screen {
+  html[data-sky] {
+    --serif: "Newsreader", "Noto Serif SC", "Source Han Serif SC", "Songti SC", "STSong", Georgia, SimSun, serif;
+    --clay: #d98262;
+    --clay-soft: #e9a98c;
+    --ember: #f0c58f;
+    scrollbar-color: #6b5444 #0a1018;
+    scrollbar-width: thin;
+  }
+  html[data-sky] ::selection { background: #d9826273; color: #fff4e6; }
+  html[data-sky] :is(h1, h2, h3) { font-family: var(--serif); }
+  /* 胶片颗粒：极轻，覆盖全页，不拦截点击 */
+  html[data-sky]::after {
+    content: ""; position: fixed; inset: 0; z-index: 2147483000; pointer-events: none;
+    opacity: .085; mix-blend-mode: overlay;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  /* 阅读页：暖色细线，替代冷灰 */
+  html[data-sky] .studybar { border-bottom-color: #d9826240; }
+  html[data-sky]:not([data-sky="home"]) a:focus-visible,
+  html[data-sky]:not([data-sky="home"]) button:focus-visible { outline-color: var(--clay); }
+}
+@media print { html[data-sky]::after { display: none; } }

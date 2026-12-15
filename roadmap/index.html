@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#0d252d">
   <meta name="description" content="一份写给人工智能学习者的本科四年知识地图。从微积分与程序设计，到模型、系统与专业方向。">
   <title>人工智能 · 四年学习地图｜拾光</title>
-  <link rel="stylesheet" href="./roadmap.css">
-  <script src="./roadmap.js" defer></script>
+  <link rel="stylesheet" href="./roadmap.css?v=vision">
+  <script src="./roadmap.js?v=vision" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#overview">跳到四年主线</a>
@@ -100,7 +100,8 @@
             </section>
             <section class="term">
               <h4><span class="term-name">下学期</span><span>从共用的表示走向一个方向</span></h4>
-              <dl class="topics"><div><dt>视觉方向</dt><dd>从图像张量、卷积和感受野进入视觉表示。分类关心整张图是什么，检测还要找出对象的位置，两者的标注和指标也随之改变。</dd></div>
+              <dl class="topics"><div id="cnn"><dt>视觉方向 · 卷积神经网络</dt><dd>卷积核扫过图像，每次读一小块像素，在不同位置寻找相似的笔画。多层网络可以把这些局部特征组合起来，判断整张图写的是哪个数字。学过分类，再看检测怎样给对象画出边框。</dd>
+                <dd><a class="project-reading" href="/lab/vision/">动手看卷积分类 · 模型眼中的世界 <span aria-hidden="true">↗</span></a></dd></div>
                 <div><dt>语言方向</dt><dd>从分词、嵌入和序列建模进入注意力与 Transformer。理解语言模型如何预测下一个词元，以及上下文如何改变同一个词的表示。</dd></div>
                 <div><dt>机器学习系统方向</dt><dd>沿着输入流水线、显存、训练算子和模型检查点看资源开销。把训练过程拆开计时，理解计算、内存和数据传输如何制约吞吐量。</dd></div>
                 <div><dt>实验与软件工程</dt><dd>用 Git、配置文件、环境记录和测试保存实验条件。比较基线时固定数据与指标，分别记录随机波动和单项改动带来的差异。</dd></div></dl>
