@@ -70,6 +70,14 @@ h1,h2,h3,h4,.year-number,.brand { font-family: var(--serif); }
 .connection p { margin-top: .35rem; color: var(--body); }
 .resources { margin-top: .9rem; display: flex; flex-wrap: wrap; gap: .2rem 1.1rem; align-items: baseline; }
 .resources a { display: inline-block; padding: .35rem 0; }
+.benchmark { margin-top: 1.6rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
+.benchmark h4 { font: 600 .94rem/1.4 var(--sans); color: var(--muted); }
+.benchmark h4 small { font-weight: 400; font-size: .82rem; color: #6b7a76; margin-left: .35rem; }
+.benchmark dl { margin-top: .75rem; display: grid; grid-template-columns: 5.4rem minmax(0,1fr); gap: .6rem 1rem; align-items: baseline; }
+.benchmark dt { font: 600 .92rem/1.7 var(--sans); color: var(--pine); }
+.benchmark dd { margin: 0; display: flex; flex-wrap: wrap; gap: .15rem 1.2rem; }
+.benchmark dd a, .benchmark dd span { font-size: .94rem; line-height: 1.75; color: var(--body); }
+.benchmark dd a { color: var(--pine); }
 .directions { margin: clamp(3.7rem,6.5vw,6rem) 0 0; padding-top: clamp(2rem,4vw,3.5rem); border-top: 1px solid #aebba8; scroll-margin-top: 1rem; }
 .direction-list { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(1.4rem,3.2vw,3.1rem); margin-top: 2rem; }
 .direction { display: flex; flex-direction: column; align-items: start; border-top: 2px solid #899f89; padding-top: 1.1rem; }
@@ -93,6 +101,8 @@ h1,h2,h3,h4,.year-number,.brand { font-family: var(--serif); }
   .atlas { grid-template-columns: 1fr; gap: 2.2rem; }
   .index-inner { position: static; }
   .year-list { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .benchmark dl { grid-template-columns: 1fr; gap: .1rem; }
+  .benchmark dd { margin-bottom: .5rem; }
   .year-link { padding: .65rem; }
   .year-link[aria-current]::before { width: 100%; height: 2px; }
   .direction-list { grid-template-columns: 1fr; }
@@ -124,7 +134,7 @@ h1,h2,h3,h4,.year-number,.brand { font-family: var(--serif); }
   .term h4,.direction h3 { font-size: 13pt; }
   .topics { margin-top: .5rem; }
   .topics>div+div { margin-top: .45rem; }
-  .topics>div,.connection,.resources,.direction,h2,h3,h4 { break-inside: avoid; }
+  .topics>div,.connection,.resources,.benchmark,.direction,h2,h3,h4 { break-inside: avoid; }
   .connection { margin-top: 1rem; padding: .45rem .8rem; }
   .resources { margin-top: .45rem; }
   .directions { margin: 0; padding-top: .3rem; border: 0; }

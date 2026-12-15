@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0d252d">
   <meta name="description" content="一份写给人工智能学习者的本科四年知识地图。从微积分与程序设计，到模型、系统与专业方向。">
   <title>人工智能 · 四年学习地图｜拾光</title>
-  <link rel="stylesheet" href="./roadmap.css?v=vision">
+  <link rel="stylesheet" href="./roadmap.css?v=bench">
   <script src="./roadmap.js?v=vision" defer></script>
 </head>
 <body>
@@ -21,7 +21,7 @@
       <div class="intro">
         <h1>人工智能<span class="middle-dot"> · </span><span>四年学习地图</span></h1>
         <p>从一个 C 程序和一张函数图像出发，读懂模型怎样从数据中学习，又怎样在计算机上运行。学期顺序按先修关系安排，可以随校内课程调整。</p>
-        <a class="branch-link" href="#directions">查看三个选修方向</a>
+        <a class="branch-link" href="#directions">查看五个选修方向</a>
       </div>
     </div>
   </header>
@@ -50,15 +50,24 @@
               <h4><span class="term-name">上学期</span><span>从一个变量到一段程序</span></h4>
               <dl class="topics"><div><dt>C 语言与调试</dt><dd>从类型、分支、循环学到函数和数组。借助断点看变量何时改变，理解程序怎样一步步得到输出。</dd></div>
                 <div><dt>微积分</dt><dd>从极限和连续走到导数与积分。导数描述局部变化，积分描述累积。以后学到参数优化和连续概率分布时，还会分别用到它们。</dd></div>
-                <div><dt>计算机与数据表示</dt><dd>理解二进制、整数范围、浮点近似和字符编码。同一串字节能表示什么，取决于程序怎样解释它。</dd></div></dl>
+                <div><dt>计算机与数据表示</dt><dd>理解二进制、整数范围、浮点近似和字符编码。同一串字节能表示什么，取决于程序怎样解释它。</dd></div>
+                <div><dt>离散数学与证明基础</dt><dd>从命题逻辑、集合与函数学到数学归纳法、计数和图的基本概念。学会写出“为什么对”的论证，后面的算法正确性、概率和复杂度分析都从这里开始。</dd></div></dl>
             </section>
             <section class="term">
               <h4><span class="term-name">下学期</span><span>让一张表成为模型的输入</span></h4>
               <dl class="topics"><div><dt>指针、内存与文件</dt><dd>理清地址、数组、结构体和对象的生存期。顺着一次文件读写，看清数据在磁盘、内存和函数之间如何传递。</dd></div>
                 <div><dt>线性代数</dt><dd>把一条样本写成向量，多条样本排成矩阵。从点积和矩阵乘法学到秩、投影与特征值，理解变换保留了哪些信息。</dd></div>
-                <div><dt>Python 与数据整理</dt><dd>用 Python 读 CSV，从列表、字典过渡到 NumPy 数组。读懂行列的含义、数据类型、缺失值和单位。</dd></div></dl>
+                <div><dt>Python 与数据整理</dt><dd>用 Python 读 CSV，从列表、字典过渡到 NumPy 数组。读懂行列的含义、数据类型、缺失值和单位。</dd></div>
+                <div><dt>多元微积分与向量分析</dt><dd>从偏导数、梯度和方向导数走到多重积分与链式法则。后面训练模型时“沿梯度下降”，用的就是这里的多元求导。</dd></div>
+                <div><dt>程序抽象与递归</dt><dd>用函数、数据抽象和递归把大问题拆成小问题，配合单元测试保证每一步可靠。这是从“写得出来”走向“写得清楚”的一步。</dd></div></dl>
             </section></div>
           <div class="connection"><h4>知识怎样连起来</h4><p>一行样本是向量，一批样本是矩阵。C 帮你看见它们怎样存储，Python 帮你把它们送进计算。</p></div>
+          <div class="benchmark"><h4>对标名校课程 <small>（编号与要求每年会调整，以学校官网为准）</small></h4><dl>
+            <dt>MIT</dt><dd><a href="https://ocw.mit.edu/courses/18-02sc-multivariable-calculus-fall-2010/">18.02 多元微积分</a><a href="https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/">18.06 线性代数</a><a href="https://ocw.mit.edu/courses/6-042j-mathematics-for-computer-science-spring-2015/">6.1200J 计算机科学数学（原 6.042J）</a></dd>
+            <dt>CMU</dt><dd><a href="https://www.cs.cmu.edu/~15122/">15-122 命令式计算原理</a><span>15-151 / 21-127 数学基础</span><span>21-241 矩阵与线性变换</span></dd>
+            <dt>Stanford</dt><dd><a href="https://web.stanford.edu/class/cs106b/">CS106B 程序设计抽象</a><a href="https://web.stanford.edu/class/cs103/">CS103 计算数学基础</a><span>MATH 51 多元微积分与线性代数</span></dd>
+            <dt>Harvard</dt><dd><a href="https://cs50.harvard.edu/x/">CS50 计算机科学导论</a><span>Math 21a / 21b 多元微积分与线性代数</span><span>CS 51 计算中的抽象与设计</span></dd>
+            <dt>国内高校</dt><dd><span>清华、北大、上交等计算机 / 人工智能专业常见：高等数学（或数学分析）、线性代数（或高等代数）、程序设计基础、离散数学</span></dd></dl></div>
           <div class="resources"><h4>接着读</h4><a href="/core/chinese/#s2">C 语言与数组</a>
             <a href="/core/#course-calc">高等数学</a>
             <a href="/core/#course-linear">线性代数</a>
@@ -70,18 +79,27 @@
           <p class="year-summary">让概率解释不确定性，让算法和系统解释计算成本。一个简单模型的预测从哪里来、该怎样评价，都能说出依据。</p>
           <div class="terms"><section class="term">
               <h4><span class="term-name">上学期</span><span>把正确性、效率和不确定性分清</span></h4>
-              <dl class="topics"><div><dt>离散数学与数据结构</dt><dd>从集合、关系、归纳法走向树和图。用不变式解释算法为何正确，用时间与空间复杂度比较查找、排序和遍历。</dd></div>
+              <dl class="topics"><div><dt>数据结构</dt><dd>在一年级离散数学的基础上，从线性表、树和图走到哈希表、堆与优先队列。用不变式解释算法为何正确，用时间与空间复杂度比较查找、排序和遍历。</dd></div>
                 <div><dt>概率与统计</dt><dd>用条件概率描述已知信息，用期望和方差描述分布。抽样方式决定一批数据能代表谁，估计值也会随样本改变。</dd></div>
-                <div><dt>组成原理与操作系统</dt><dd>把数值运算放回处理器、缓存和内存中理解。进程、线程、虚拟内存与文件系统共同支撑一次训练任务。</dd></div></dl>
+                <div><dt>组成原理与操作系统</dt><dd>把数值运算放回处理器、缓存和内存中理解。进程、线程、虚拟内存与文件系统共同支撑一次训练任务。</dd></div>
+                <div><dt>算法设计与分析</dt><dd>用分治、贪心和动态规划设计算法，用摊还分析和递推式估计代价，再认识图算法与 NP 完全问题。知道哪些问题“算得出”，哪些只能近似。</dd></div></dl>
             </section>
             <section class="term">
               <h4><span class="term-name">下学期</span><span>从一条直线到可信的评估</span></h4>
               <dl class="topics"><div><dt>损失函数与优化</dt><dd>从最小二乘理解拟合，用偏导数组成梯度，再用学习率控制每次更新的幅度。正则化帮助约束模型的复杂度。</dd></div>
                 <div><dt>监督与无监督学习</dt><dd>从线性回归、逻辑回归和决策树认识监督学习。去掉标签后，聚类按相似性寻找分组，主成分分析用线性代数解释怎样降维。</dd></div>
                 <div><dt>人工智能基础</dt><dd>用状态、动作和代价描述搜索，再用启发式信息引导路径选择。命题逻辑和概率推断提供了两种描述知识、从已知事实作判断的方法。</dd></div>
-                <div><dt>验证与误差</dt><dd>区分训练、验证和测试的用途，让预处理只在训练集上拟合。类别不均衡时，结合精确率、召回率和混淆矩阵读结果。</dd></div></dl>
+                <div><dt>验证与误差</dt><dd>区分训练、验证和测试的用途，让预处理只在训练集上拟合。类别不均衡时，结合精确率、召回率和混淆矩阵读结果。</dd></div>
+                <div><dt>凸优化与最优化方法</dt><dd>从凸集、凸函数学到拉格朗日对偶与 KKT 条件，再比较梯度下降、牛顿法和随机梯度法的收敛速度。理解 SGD、Adam 等训练算法为什么有效，又在什么条件下失效。</dd></div>
+                <div><dt>信息论基础</dt><dd>熵、交叉熵与 KL 散度，是分类损失函数和语言模型困惑度背后的共同语言。用它们解释“模型有多惊讶”。</dd></div></dl>
             </section></div>
           <div class="connection"><h4>知识怎样连起来</h4><p>算法影响算得快慢，优化决定参数怎样更新，统计帮助你判断模型换一批样本后还能否奏效。</p></div>
+          <div class="benchmark"><h4>对标名校课程 <small>（编号与要求每年会调整，以学校官网为准）</small></h4><dl>
+            <dt>MIT</dt><dd><a href="https://ocw.mit.edu/courses/6-006-introduction-to-algorithms-spring-2020/">6.1210 算法导论（原 6.006）</a><a href="https://ocw.mit.edu/courses/6-046j-design-and-analysis-of-algorithms-spring-2015/">6.1220J 算法设计与分析（原 6.046J）</a><span>18.600 概率与随机变量</span><span>6.3900 机器学习导论（原 6.036）</span></dd>
+            <dt>CMU</dt><dd><a href="http://www.cs.cmu.edu/~213/">15-213 计算机系统导论</a><a href="https://www.cs.cmu.edu/~15210/">15-210 并行与顺序数据结构及算法</a><a href="https://www.cs.cmu.edu/~mgormley/courses/10601/">10-601 机器学习（本科版 10-315）</a><span>15-281 人工智能</span></dd>
+            <dt>Stanford</dt><dd><a href="https://web.stanford.edu/class/cs161/">CS161 算法设计与分析</a><a href="https://web.stanford.edu/class/cs109/">CS109 计算机科学家的概率</a><a href="https://web.stanford.edu/class/cs107/">CS107 计算机组织与系统</a><a href="https://web.stanford.edu/class/ee364a/">EE364A 凸优化</a><span>CS221 人工智能原理与技术</span></dd>
+            <dt>Harvard</dt><dd><a href="https://stat110.hsites.harvard.edu/">Stat 110 概率论</a><span>CS 124 算法与数据结构</span><span>CS 181 机器学习</span></dd>
+            <dt>国内高校</dt><dd><a href="https://dsa.cs.tsinghua.edu.cn/~deng/ds/">清华《数据结构》（邓俊辉）</a><span>概率论与数理统计</span><span>算法设计与分析</span><span>计算机系统概论 / 组成原理 / 操作系统</span><span>最优化方法</span><span>机器学习</span></dd></dl></div>
           <div class="resources"><h4>接着读</h4><a href="/core/#course-algo">数据结构与算法</a>
             <a href="/core/#course-prob">概率论与数理统计</a>
             <a href="/core/os/">操作系统</a>
@@ -96,7 +114,9 @@
               <h4><span class="term-name">上学期</span><span>沿计算图看参数怎样更新</span></h4>
               <dl class="topics"><div><dt>张量与自动微分</dt><dd>在 PyTorch 中弄清张量形状、批次维度和广播。沿计算图用链式法则追一次梯度，再理解框架如何完成反向传播。</dd></div>
                 <div><dt>神经网络训练</dt><dd>把一轮训练拆成前向计算、损失、反向传播和参数更新。对照训练与验证曲线，区分欠拟合、过拟合和优化困难。</dd></div>
-                <div><dt>数据库与数据工程</dt><dd>用 SQL 表达筛选、连接和聚合，记录样本的来源、去重与标注过程。划分数据时留意同一对象是否跨集合出现。</dd></div></dl>
+                <div><dt>数据库与数据工程</dt><dd>用 SQL 表达筛选、连接和聚合，记录样本的来源、去重与标注过程。划分数据时留意同一对象是否跨集合出现。</dd></div>
+                <div><dt>概率图模型与贝叶斯推断</dt><dd>用有向图和无向图描述变量之间的依赖，再用采样或变分方法近似推断。理解先验、后验和不确定性的表示，是读懂生成模型和贝叶斯深度学习的前提。</dd></div>
+                <div><dt>强化学习基础</dt><dd>从马尔可夫决策过程出发，学习价值函数、动态规划、Q-learning 与策略梯度。理解智能体怎样在“试错与奖励”中学会决策，也是后面大模型对齐的基础。</dd></div></dl>
             </section>
             <section class="term">
               <h4><span class="term-name">下学期</span><span>从共用的表示走向一个方向</span></h4>
@@ -104,9 +124,17 @@
                 <dd><a class="project-reading" href="/lab/vision/">动手看卷积分类 · 模型眼中的世界 <span aria-hidden="true">↗</span></a></dd></div>
                 <div><dt>语言方向</dt><dd>从分词、嵌入和序列建模进入注意力与 Transformer。理解语言模型如何预测下一个词元，以及上下文如何改变同一个词的表示。</dd></div>
                 <div><dt>机器学习系统方向</dt><dd>沿着输入流水线、显存、训练算子和模型检查点看资源开销。把训练过程拆开计时，理解计算、内存和数据传输如何制约吞吐量。</dd></div>
-                <div><dt>实验与软件工程</dt><dd>用 Git、配置文件、环境记录和测试保存实验条件。比较基线时固定数据与指标，分别记录随机波动和单项改动带来的差异。</dd></div></dl>
+                <div><dt>实验与软件工程</dt><dd>用 Git、配置文件、环境记录和测试保存实验条件。比较基线时固定数据与指标，分别记录随机波动和单项改动带来的差异。</dd></div>
+                <div><dt>生成模型方向</dt><dd>从自编码器、变分自编码器和 GAN，走到扩散模型。比较它们怎样表示数据分布，又怎样在“生成质量、多样性和训练稳定性”之间取舍。</dd></div>
+                <div><dt>并行与分布式训练</dt><dd>从多核与 GPU 并行入手，理解数据并行、模型并行与流水线并行。用通信量和同步开销解释，为什么机器翻倍后速度却达不到两倍。</dd></div></dl>
             </section></div>
           <div class="connection"><h4>知识怎样连起来</h4><p>视觉和语言关心模型从输入中学到了什么。机器学习系统关心同一套运算怎样更快、更稳定地完成。三条方向共享张量与训练的基础。</p></div>
+          <div class="benchmark"><h4>对标名校课程 <small>（编号与要求每年会调整，以学校官网为准）</small></h4><dl>
+            <dt>MIT</dt><dd><span>6.4110 人工智能中的表示、推理与决策</span><span>6.7900 机器学习（研究生级）</span><a href="https://pdos.csail.mit.edu/6.824/">6.5840 分布式系统</a><a href="https://hanlab.mit.edu/courses/2024-fall-65940">6.5940 TinyML 与高效深度学习</a></dd>
+            <dt>CMU</dt><dd><a href="https://dlsyscourse.org/">10-414 / 714 深度学习系统</a><span>11-785 深度学习导论</span><span>10-708 概率图模型</span><span>10-703 深度强化学习</span></dd>
+            <dt>Stanford</dt><dd><a href="https://cs231n.stanford.edu/">CS231n 视觉识别</a><a href="https://web.stanford.edu/class/cs224n/">CS224N 深度学习与自然语言处理</a><a href="https://web.stanford.edu/class/cs234/">CS234 强化学习</a><a href="https://deepgenerativemodels.github.io/">CS236 深度生成模型</a><span>CS228 概率图模型</span><span>CS230 深度学习</span></dd>
+            <dt>Harvard</dt><dd><span>CS 182 人工智能</span><span>CS 181 机器学习</span></dd>
+            <dt>国内高校</dt><dd><span>深度学习、计算机视觉、自然语言处理、强化学习、概率图模型、数据库系统、并行计算；多数计算机类专业还设有编译原理</span></dd></dl></div>
           <div class="resources"><h4>接着读</h4><a href="/core/chinese/#s28">深度学习</a>
             <a href="/core/chinese/#s29">计算机视觉</a>
             <a href="/core/chinese/#s30">自然语言处理</a>
@@ -122,7 +150,9 @@
               <h4><span class="term-name">上学期</span><span>把一次实验放进真实环境</span></h4>
               <dl class="topics"><div><dt>推理服务与网络</dt><dd>沿请求经过的网络、队列、模型和响应看整条路径。测量延迟、吞吐和内存，再决定是否需要批处理、量化或更小的模型。</dd></div>
                 <div><dt>部署、监控与治理</dt><dd>区分上线前的离线测试与上线后的监控。跟踪输入分布、错误率和模型版本，约定回退条件，检查数据授权、隐私与保留期限。</dd></div>
-                <div><dt>毕业选题与论文复现</dt><dd>把研究问题缩到一个可验证的判断。读清论文的基线、数据和评价协议，先复现关键结果，再划定自己的改动与算力预算。</dd></div></dl>
+                <div><dt>毕业选题与论文复现</dt><dd>把研究问题缩到一个可验证的判断。读清论文的基线、数据和评价协议，先复现关键结果，再划定自己的改动与算力预算。</dd></div>
+                <div><dt>大语言模型：预训练、对齐与评测</dt><dd>从分词、预训练和指令微调，走到基于人类反馈的对齐与推理时的采样策略。读懂缩放定律，学会用基准测试和人工评估判断“模型到底变强了没有”。</dd></div>
+                <div><dt>可信 AI：鲁棒、公平与可解释</dt><dd>用对抗样本和分布偏移检查模型的弱点，用分组指标检查不同人群上的表现差异，再用特征归因等方法解释预测。把这些检查写进上线前的评估清单。</dd></div></dl>
             </section>
             <section class="term">
               <h4><span class="term-name">下学期</span><span>完成作品，也能交给下一位</span></h4>
@@ -131,6 +161,12 @@
                 <div><dt>实习与协作</dt><dd>在团队中确认需求、接口与验收方式。用运行说明、测试和交接记录说明具体贡献，也让下一位接手的人能够重现结果。</dd></div></dl>
             </section></div>
           <div class="connection"><h4>知识怎样连起来</h4><p>数学帮你说明方法，系统帮你把它交给使用者，清楚的实验记录和表达让别人能够检验你的结论。</p></div>
+          <div class="benchmark"><h4>对标名校课程 <small>（编号与要求每年会调整，以学校官网为准）</small></h4><dl>
+            <dt>MIT</dt><dd><span>高年级研究写作型（CI-M）课程</span><span>UROP 本科生研究机会计划</span></dd>
+            <dt>CMU</dt><dd><span>11-667 大语言模型：方法与应用</span><span>SCS 高年级项目与暑期科研（SURF）</span></dd>
+            <dt>Stanford</dt><dd><a href="https://stanford-cs336.github.io/spring2025/">CS336 从零构建语言模型</a><span>CS191W / CS194W 高年级项目与专业写作</span></dd>
+            <dt>Harvard</dt><dd><span>荣誉毕业论文（Senior Thesis）与导师指导的研究课程</span></dd>
+            <dt>国内高校</dt><dd><span>毕业设计（论文）、本科生科研训练计划、企业实习与实践</span></dd></dl></div>
           <div class="resources"><h4>接着读</h4><a href="/core/#course-network">计算机网络</a>
             <a href="/core/se/">软件工程与质量保证</a>
             <a href="/core/chinese/#s33">论文阅读</a>
@@ -143,7 +179,7 @@
     <section class="directions" id="directions" aria-labelledby="directions-title">
       <div class="section-intro">
         <h2 id="directions-title">从这里，选一个方向深入</h2>
-        <p>学过线性代数、概率和基础神经网络后，这三条路可以并行选择。先看看哪一种问题最让你好奇。</p>
+        <p>学过线性代数、概率和基础神经网络后，这几条路可以并行选择。先看看哪一种问题最让你好奇。</p>
       </div>
       <div class="direction-list">
         <article class="direction">
@@ -163,6 +199,18 @@
           <p class="direction-summary">同一个模型跑在不同机器上，数据传输和显存都可能限制它的速度。</p>
           <dl><dt>先修</dt><dd>计算机组成、操作系统、张量计算与训练流程。</dd><dt>深入</dt><dd>从计时与显存占用定位瓶颈，理解数据并行、批处理与异步执行，再看部署时延迟和吞吐量怎样相互制约。</dd></dl>
           <a class="reading" href="https://zh.d2l.ai/chapter_computational-performance/index.html">《动手学深度学习》· 计算性能</a>
+        </article>
+        <article class="direction">
+          <h3>强化学习与决策</h3>
+          <p class="direction-summary">没有标准答案，只有一次次行动之后得到的反馈。</p>
+          <dl><dt>先修</dt><dd>概率与期望、最优化、神经网络训练。</dd><dt>深入</dt><dd>从马尔可夫决策过程、价值函数到策略梯度和深度强化学习；再看奖励怎样设计，以及模型对齐为什么也离不开它。</dd></dl>
+          <a class="reading" href="https://web.stanford.edu/class/cs234/">斯坦福 CS234 · 强化学习</a>
+        </article>
+        <article class="direction">
+          <h3>生成模型</h3>
+          <p class="direction-summary">从一堆噪声出发，一步步“画”出一张看得懂的图。</p>
+          <dl><dt>先修</dt><dd>概率分布、变分推断入门、卷积网络与优化。</dd><dt>深入</dt><dd>比较自编码器、GAN 与扩散模型对数据分布的不同刻画方式，理解条件生成，以及怎样评估生成质量与多样性。</dd></dl>
+          <a class="reading" href="https://deepgenerativemodels.github.io/">斯坦福 CS236 · 深度生成模型</a>
         </article>
       </div>
     </section>
