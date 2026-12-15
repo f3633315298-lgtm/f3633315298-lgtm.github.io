@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="zh-CN" data-sky="article">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>自然语言处理与语言模型 · 完整讲义 · 拾光</title>
+<meta name="description" content="自然语言处理与语言模型完整中文讲义：从语言的长尾稀疏性、BPE 子词分词与 n-gram 困惑度，到 Word2Vec、RNN/LSTM、缩放点积注意力、Transformer 参数账本、解码采样策略与评测陷阱。">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/notes/notes.css">
+<link rel="stylesheet" href="/assets/celestial.css">
+</head>
+<body>
+<header><nav><a href="/">拾光</a><a href="/path/">登神之路</a><a href="/notes/">完整讲义</a><a href="/roadmap/">四年学习地图</a><a href="/core/sequence/">课程指南</a></nav></header>
+<main class="notes">
+  <p class="crumb">拾光讲义 · 人工智能与系统方向</p>
+  <h1>自然语言处理与语言模型</h1>
+  <p class="lead">自然语言是离散符号的序列编码，也是大语言模型理解世界与推理的载体。本讲义贯通“统计稀疏性与 BPE 分词—n-gram 与词向量—循环门控与注意力—Transformer 参数账本—后训练采样与严谨评测”的完整链条。</p>
+  <p class="meta"><span><b>先修</b>　线性代数、概率统计、微积分、Python/NumPy</span><span><b>建议用时</b>　6–8 小时精读与演算</span><span><b>学完你能</b>　手算 BPE 与困惑度、证明注意力缩放、核对 Transformer 参数与临界长度、实现温度与核采样</span></p>
+
+  <nav class="toc" aria-label="本讲义目录"><h2>目录</h2><ol>
+    <li><a href="#s1">自然语言的歧义、离散稀疏性与长尾分布</a></li>
+    <li><a href="#s2">分词与子词算法 BPE</a></li>
+    <li><a href="#s3">n-gram 语言模型、平滑与困惑度</a></li>
+    <li><a href="#s4">分布式词向量与 Word2Vec</a></li>
+    <li><a href="#s5">循环网络、门控机制与序列到序列</a></li>
+    <li><a href="#s6">缩放点积注意力与多头注意力</a></li>
+    <li><a href="#s7">Transformer 架构、位置编码与参数账本</a></li>
+    <li><a href="#s8">预训练、指令微调与解码采样策略</a></li>
+    <li><a href="#s9">评测指标与常见陷阱</a></li>
+    <li><a href="#exercises">习题与解答</a></li>
+    <li><a href="#reading">延伸阅读</a></li>
+  </ol></nav>
+
+  <!-- ==================== 第 1 章 ==================== -->
+  <section id="s1">
+    <h2>自然语言的歧义、离散稀疏性与长尾分布</h2>
+    <p>图像像素处于连续空间，微调 1% 亮度不改变语义；而自然语言是<strong>离散符号流</strong>，缺乏局部连续性——把“不”换成“很”或调换主宾语，语义立即逆转。语言处理的核心挑战源于三个底层事实：多层级歧义、组合爆炸引发的稀疏性，以及极端陡峭的长尾词频分布。</p>
+
+    <h3>1.1 歧义层级与维数灾难</h3>
+    <ul>
+      <li><strong>词法与切分歧义</strong>：中文无天然空格（“南京市长江大桥”可切为“南京市/长江大桥”或“南京/市长/江大桥”）；英文一词多义（<code>bank</code> 既指河岸又指银行）。</li>
+      <li><strong>句法结构歧义</strong>：修饰边界不确定，如“咬死了猎人的狗”既可指“狗被猎人咬死（的逆向偏正）”或“（那只）咬死了猎人的狗”。</li>
+      <li><strong>语义指代与语用歧义</strong>：如“奖杯放不进手提箱，因为它太大/太小了”中代词回指依赖常识；反讽则字面义与意图完全相反。</li>
+    </ul>
+    <p>离散符号的组合速度呈指数增长：若词表 <var>V</var> = 50,000，仅 3-gram 组合数就有 <var>V</var><sup>3</sup> = 1.25 × 10<sup>14</sup>，远超人类历史全部文本量，导致绝大部分合法表达在有限语料中出现次数为零（数据稀疏性）。</p>
+
+    <div class="box def">
+      <p><strong>齐普夫定律（Zipf's Law）与希普斯定律（Heaps' Law）</strong>：将语料词按频次降序排列，排名为 <var>r</var>（1 ≤ <var>r</var> ≤ <var>V</var>）的词频 <var>f</var>(<var>r</var>) 与概率 <var>P</var>(<var>r</var>) 近似满足幂律反比：</p>
+      <div class="math"><var>f</var>(<var>r</var>) ≈ <span class="frac"><span><var>C</var></span><span><var>r</var><sup><var>s</var></sup></span></span>，　标准情形（<var>s</var> = 1）：<var>P</var>(<var>r</var>) = <span class="frac"><span>1</span><span><var>H</var><sub><var>V</var></sub> · <var>r</var></span></span></div>
+      <p>其中 <var>H</var><sub><var>V</var></sub> = ∑<sub><var>k</var>=1</sub><sup><var>V</var></sup> 1/<var>k</var> ≈ ln <var>V</var> + γ（γ ≈ 0.5772）为调和数。<strong>希普斯定律</strong>则刻画词表规模随语料总词数 <var>N</var> 的亚线性膨胀：<var>V</var>(<var>N</var>) = <var>K</var><var>N</var><sup>β</sup>，经验上 β ∈ [0.4, 0.7]。</p>
+    </div>
+
+    <h3>1.2 长尾分布的定量推演</h3>
+    <p>取 <var>V</var> = 100,000，则 <var>H</var><sub>100,000</sub> ≈ ln(100,000) + 0.5772 ≈ 12.0901。第 1 高频词独占 1/12.0901 ≈ 8.27% 的篇幅；而排名后一半的 50,000 个长尾词合计占比仅为 (<var>H</var><sub>100,000</sub> − <var>H</var><sub>50,000</sub>)/<var>H</var><sub>100,000</sub> ≈ ln 2 / 12.0901 ≈ 5.73%。大量词只在语料中出现一两次，直接统计整词共现的方差极大。</p>
+
+    <div class="box ex">
+      <p><strong>例 1（齐普夫分布手算）</strong>　设语料词表 <var>V</var> = 10，严格服从标准齐普夫定律（<var>s</var> = 1），第 1 高频词出现 <var>C</var> = 2520 次。求总词数 <var>N</var>、前 20% 高频词占比与后 50% 长尾词占比。</p>
+      <p><strong>解</strong>：各排名词频 <var>f</var>(<var>r</var>) = 2520/<var>r</var> 依次为：2520, 1260, 840, 630, 504, 420, 360, 315, 280, 252，求和得总词数 <var>N</var> = 7381。前 2 名高频词累计 2520 + 1260 = 3780，占 3780/7381 ≈ <strong>51.21%</strong>；后 5 名长尾词累计 420+360+315+280+252 = 1627，仅占 1627/7381 ≈ <strong>22.04%</strong>。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>扩大训练集能消除未登录词（OOV）吗？</strong>　不能。由希普斯定律 <var>V</var>(<var>N</var>) = <var>K</var><var>N</var><sup>β</sup>，只要持续引入新语料，专有名词、代码符号与拼写变体就会推动词表永不封顶地增长。必须靠<strong>子词分词</strong>与<strong>连续向量表示</strong>来解决泛化问题。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 2 章 ==================== -->
+  <section id="s2">
+    <h2>分词与子词算法 BPE</h2>
+    <p>把原始字符串切分为模型可处理的 token 序列时，粒度选择必须在词表规模与序列长度之间取得平衡。子词算法让高频整词保持完整、低频复合词拆分为词根词缀，成为现代大模型标配。</p>
+
+    <table>
+      <thead><tr><th>粒度</th><th>典型词表 <var>V</var></th><th>序列长度</th><th>OOV 能力</th><th>核心局限</th></tr></thead>
+      <tbody>
+        <tr><td>词级</td><td>10<sup>5</sup> – 10<sup>6</sup>+</td><td>短</td><td>极差（新词全变 <code>&lt;unk&gt;</code>）</td><td>嵌入矩阵过大，割裂词形变化</td></tr>
+        <tr><td>字符级</td><td>几十至数千</td><td>很长（膨胀 4–6×）</td><td>强</td><td>单字符缺语义，注意力 <var>O</var>(<var>T</var><sup>2</sup>) 剧增</td></tr>
+        <tr><td>子词（BPE/BBPE）</td><td>32k – 150k</td><td>适中（约 1.3×）</td><td>极强（字节回退零 OOV）</td><td>对空格前缀与大小写敏感</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box def">
+      <p><strong>Byte-Pair Encoding（BPE）</strong>：将预分词后的词拆为字符序列并附词尾边界 <code>&lt;/w&gt;</code>（或转为 UTF-8 字节）。训练迭代 <var>K</var> 轮：每轮统计全局相邻符号对 (<var>a</var>, <var>b</var>) 的加权频次，选最高频者合并为新符号 <var>ab</var> 并按序记录到合并表（Merge Table）。<strong>推理编码</strong>时，将新词拆成基础符号后，必须<strong>严格按训练时的合并优先级顺序</strong>依次合并。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 2（微型语料 3 轮 BPE 合并与新词编码）</strong>　给定语料词频：<code>low&lt;/w&gt;</code>: 5，<code>lowest&lt;/w&gt;</code>: 2，<code>newer&lt;/w&gt;</code>: 6，<code>wider&lt;/w&gt;</code>: 3，<code>west&lt;/w&gt;</code>: 4（初始单符号 11 个）。手算前 3 轮合并，并编码 <code>lower</code> 与 <code>newest</code>。</p>
+      <p><strong>解</strong>：初始拆分为 <code>(l,o,w,&lt;/w&gt;):5</code>, <code>(l,o,w,e,s,t,&lt;/w&gt;):2</code>, <code>(n,e,w,e,r,&lt;/w&gt;):6</code>, <code>(w,i,d,e,r,&lt;/w&gt;):3</code>, <code>(w,e,s,t,&lt;/w&gt;):4</code>。</p>
+      <ul>
+        <li><strong>第 1 轮</strong>：统计最高频对为 <code>('w','e')</code> = 2 + 6 + 4 = <strong>12</strong>（其次 <code>('e','r')</code>=9, <code>('r','&lt;/w&gt;')</code>=9）。合并 <code>w + e → we</code>。语料变为 <code>(l,o,w,&lt;/w&gt;):5</code>, <code>(l,o,we,s,t,&lt;/w&gt;):2</code>, <code>(n,e,we,r,&lt;/w&gt;):6</code>, <code>(w,i,d,e,r,&lt;/w&gt;):3</code>, <code>(we,s,t,&lt;/w&gt;):4</code>。</li>
+        <li><strong>第 2 轮</strong>：最高频对为 <code>('r','&lt;/w&gt;')</code> = 6 + 3 = <strong>9</strong>（其次 <code>('l','o')</code>=7）。合并 <code>r + &lt;/w&gt; → r&lt;/w&gt;</code>，更新后 <code>newer</code> 与 <code>wider</code> 末尾均变为 <code>r&lt;/w&gt;</code>。</li>
+        <li><strong>第 3 轮</strong>：最高频对为 <code>('l','o')</code> = 5 + 2 = <strong>7</strong>（其次 <code>('we','s')</code>=6, <code>('s','t')</code>=6）。合并 <code>l + o → lo</code>。合并规则顺序为 <code>[1:(w,e)→we, 2:(r,&lt;/w&gt;)→r&lt;/w&gt;, 3:(l,o)→lo]</code>。</li>
+      </ul>
+      <p><strong>编码结果</strong>：<code>lower</code> 经 1→2→3 依次合并为 <code>['lo', 'we', 'r&lt;/w&gt;']</code>；<code>newest</code> 仅触发规则 1，得到 <code>['n', 'e', 'we', 's', 't', '&lt;/w&gt;']</code>。</p>
+    </div>
+
+<pre><code class="language-python">from collections import Counter
+
+corpus = {
+    ("l", "o", "w", "&lt;/w&gt;"): 5,
+    ("l", "o", "w", "e", "s", "t", "&lt;/w&gt;"): 2,
+    ("n", "e", "w", "e", "r", "&lt;/w&gt;"): 6,
+    ("w", "i", "d", "e", "r", "&lt;/w&gt;"): 3,
+    ("w", "e", "s", "t", "&lt;/w&gt;"): 4,
+}
+
+def get_pair_stats(vocab):
+    pairs = Counter()
+    for word, freq in vocab.items():
+        for i in range(len(word) - 1):
+            pairs[(word[i], word[i + 1])] += freq
+    return pairs
+
+def merge_pair(pair, vocab):
+    a, b = pair
+    ab = a + b
+    new_vocab = {}
+    for word, freq in vocab.items():
+        merged, i = [], 0
+        while i &lt; len(word):
+            if i &lt; len(word) - 1 and word[i] == a and word[i + 1] == b:
+                merged.append(ab); i += 2
+            else:
+                merged.append(word[i]); i += 1
+        new_vocab[tuple(merged)] = freq
+    return new_vocab
+
+def train_bpe(vocab, num_merges):
+    merges, state = [], dict(vocab)
+    for step in range(1, num_merges + 1):
+        stats = get_pair_stats(state)
+        best = max(stats.items(), key=lambda kv: (kv[1], kv[0]))[0]
+        merges.append(best)
+        state = merge_pair(best, state)
+        print(f"Round {step}: {best} (freq={stats[best]})")
+    return merges
+
+def bpe_encode(word, merges):
+    tokens = list(word) + ["&lt;/w&gt;"]
+    for a, b in merges:
+        merged, i = [], 0
+        while i &lt; len(tokens):
+            if i &lt; len(tokens) - 1 and tokens[i] == a and tokens[i + 1] == b:
+                merged.append(a + b); i += 2
+            else:
+                merged.append(tokens[i]); i += 1
+        tokens = merged
+    return tokens
+
+merges = train_bpe(corpus, 3)
+print("lower  -&gt;", bpe_encode("lower", merges))
+print("newest -&gt;", bpe_encode("newest", merges))</code></pre>
+
+    <div class="box warn">
+      <p><strong>BPE 推理不是“最长子词匹配”</strong>　WordPiece 采用词表贪心最长前缀匹配，而 BPE 必须按 Merge Ranks 从早到晚依次合并相邻对。此外，BBPE 将前导空格计入 token（<code>"apple"</code> 与 <code>" apple"</code> 编号不同），这是大模型对提示词末尾空格敏感的根源。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 3 章 ==================== -->
+  <section id="s3">
+    <h2>n-gram 语言模型、平滑与困惑度</h2>
+    <p>语言模型给句子 <var>W</var> = (<var>w</var><sub>1</sub>, …, <var>w</var><sub><var>T</var></sub>) 赋予概率，核心基于概率链式法则与截断历史依赖的 (<var>n</var>−1) 阶马尔可夫假设：</p>
+    <div class="math"><var>P</var>(<var>w</var><sub>1</sub>, …, <var>w</var><sub><var>T</var></sub>) = ∏<sub><var>t</var>=1</sub><sup><var>T</var></sup> <var>P</var>(<var>w</var><sub><var>t</var></sub> | <var>w</var><sub>1:<var>t</var>−1</sub>) ≈ ∏<sub><var>t</var>=1</sub><sup><var>T</var></sup> <var>P</var>(<var>w</var><sub><var>t</var></sub> | <var>w</var><sub><var>t</var>−<var>n</var>+1:<var>t</var>−1</sub>)</div>
+    <p>单纯用频次比值作极大似然估计（MLE）时，一旦测试集中出现训练语料未见的组合（零计数），整句连乘概率即塌缩为 0。为此需要<strong>平滑（Smoothing）</strong>将部分概率质量分配给未见事件。</p>
+
+    <div class="box def">
+      <p><strong>加一平滑与困惑度（Perplexity, PPL）</strong>：设待预测词表大小为 <var>V</var>（含 <code>&lt;/s&gt;</code>，不含仅作边界起点的 <code>&lt;s&gt;</code>），Bigram 加一平滑（Laplace）概率与序列困惑度定义为：</p>
+      <div class="math"><var>P</var><sub>+1</sub>(<var>w</var><sub><var>t</var></sub> | <var>w</var><sub><var>t</var>−1</sub>) = <span class="frac"><span><var>c</var>(<var>w</var><sub><var>t</var>−1</sub>, <var>w</var><sub><var>t</var></sub>) + 1</span><span><var>c</var>(<var>w</var><sub><var>t</var>−1</sub>) + <var>V</var></span></span>，　PPL(<var>W</var>) = <var>P</var>(<var>W</var>)<sup>−1/<var>T</var></sup> = exp( −<span class="frac"><span>1</span><span><var>T</var></span></span> ∑<sub><var>t</var>=1</sub><sup><var>T</var></sup> ln <var>P</var>(<var>w</var><sub><var>t</var></sub> | <var>w</var><sub>&lt;<var>t</var></sub>) )</div>
+      <p><strong>直觉意义</strong>：若模型每步均匀猜 <var>K</var> 个词（概率均为 1/<var>K</var>），则 PPL 恰好等于 <var>K</var>。因此 PPL 即模型在测试集上的<strong>有效平均分支因子</strong>，越低代表拟合越准。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>为何不同分词器间的 PPL 不可直接比较？</strong>　设同一段字节长度为 <var>B</var> 的文本分别用分词器 A（切为 <var>T</var><sub>A</sub> 个长 token）和分词器 B（切为 <var>T</var><sub>B</sub> 个短 token，<var>T</var><sub>B</sub> &gt; <var>T</var><sub>A</sub>）编码。总负对数似然 <var>L</var> = −ln <var>P</var>(文本) 反映整段话的固有信息量，而 ln PPL = <var>L</var>/<var>T</var> 把总损失均摊到每个 token 上。分词越碎、<var>T</var> 越大，单步平均分支与 PPL 就越虚低（字符级 PPL 天然小于词级）。跨分词器对比必须归一化到相同单位，即<strong>每字节比特数（Bits-Per-Byte, BPB）</strong> = −log<sub>2</sub> <var>P</var>(文本) / <var>B</var>。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 3（Bigram 加一平滑与困惑度手算）</strong>　训练集为 3 句：<code>&lt;s&gt; I like NLP &lt;/s&gt;</code>、<code>&lt;s&gt; I like math &lt;/s&gt;</code>、<code>&lt;s&gt; math is fun &lt;/s&gt;</code>，目标词表 <code>{I, like, NLP, math, is, fun, &lt;/s&gt;}</code>（<var>V</var> = 7）。计算测试句 <code>&lt;s&gt; I like fun &lt;/s&gt;</code>（<var>T</var> = 4 个待预测词）的概率与 PPL。</p>
+      <p><strong>解</strong>：逐项统计计数并代入加一平滑公式：</p>
+      <ul>
+        <li><var>P</var><sub>+1</sub>(I | <code>&lt;s&gt;</code>) = (2 + 1)/(3 + 7) = 3/10 = 0.3000</li>
+        <li><var>P</var><sub>+1</sub>(like | I) = (2 + 1)/(2 + 7) = 3/9 = 1/3 ≈ 0.3333</li>
+        <li><var>P</var><sub>+1</sub>(fun | like) = (0 + 1)/(2 + 7) = 1/9 ≈ 0.1111（平滑挽救了零计数）</li>
+        <li><var>P</var><sub>+1</sub>(<code>&lt;/s&gt;</code> | fun) = (1 + 1)/(1 + 7) = 2/8 = 1/4 = 0.2500</li>
+      </ul>
+      <p>整句概率 <var>P</var> = (3/10)×(1/3)×(1/9)×(1/4) = 1/360 ≈ 0.002778，于是 PPL = 360<sup>1/4</sup> ≈ <strong>4.3559</strong>。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>加一平滑在大词表下的缺陷</strong>　当 <var>V</var> = 50,000 而某前驱仅出现 10 次时，分母变成 50,010，超过 99.98% 的概率被匀给未见组合。工程统计 LM 需改用 Kneser-Ney 平滑，或转向连续表示的神经语言模型。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 4 章 ==================== -->
+  <section id="s4">
+    <h2>分布式词向量与 Word2Vec</h2>
+    <p>One-Hot 编码把词放在互不相交的正交坐标轴上，“猫”与“狗”的相似度和“猫”与“桌子”一样都是 0。把词映射到低维稠密连续空间 ℝ<sup><var>d</var></sup>，就能让语义相似的词在几何空间中聚集。</p>
+
+    <div class="box def">
+      <p><strong>分布式假设与 Skip-gram 模型</strong>：J. R. Firth（1957）指出“观其伴而知其词”。Word2Vec 的 Skip-gram 架构维护中心词矩阵 <var>V</var>（向量 <var>v</var><sub><var>c</var></sub>）与上下文矩阵 <var>U</var>（向量 <var>u</var><sub><var>o</var></sub>），用中心词 <var>c</var> 预测窗口内的上下文词 <var>o</var>。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>推导：Skip-gram 负采样（SGNS）目标与梯度</strong>　直接做 |<var>V</var>| 路 Softmax 每步需 <var>O</var>(|<var>V</var>|<var>d</var>) 计算量。SGNS 将其转化为二分类：最大化正样本对 (<var>c</var>, <var>o</var>) 来自语料的概率 σ(<var>u</var><sub><var>o</var></sub><sup>⊤</sup><var>v</var><sub><var>c</var></sub>)，同时从噪声分布 <var>P</var><sub><var>n</var></sub>(<var>w</var>) ∝ <var>f</var>(<var>w</var>)<sup>3/4</sup> 采样 <var>K</var> 个负样本并最大化 σ(−<var>u</var><sub><var>k</var></sub><sup>⊤</sup><var>v</var><sub><var>c</var></sub>)：</p>
+      <div class="math"><var>J</var><sub>SGNS</sub>(<var>c</var>, <var>o</var>) = −ln σ(<var>u</var><sub><var>o</var></sub><sup>⊤</sup><var>v</var><sub><var>c</var></sub>) − ∑<sub><var>k</var>=1</sub><sup><var>K</var></sup> ln σ(−<var>u</var><sub><var>k</var></sub><sup>⊤</sup><var>v</var><sub><var>c</var></sub>)</div>
+      <p>利用 [ln σ(<var>z</var>)]′ = 1 − σ(<var>z</var>) = σ(−<var>z</var>)，对中心词 <var>v</var><sub><var>c</var></sub> 求偏导得：</p>
+      <div class="math"><span class="frac"><span>∂<var>J</var><sub>SGNS</sub></span><span>∂<var>v</var><sub><var>c</var></sub></span></span> = (σ(<var>u</var><sub><var>o</var></sub><sup>⊤</sup><var>v</var><sub><var>c</var></sub>) − 1) <var>u</var><sub><var>o</var></sub> + ∑<sub><var>k</var>=1</sub><sup><var>K</var></sup> σ(<var>u</var><sub><var>k</var></sub><sup>⊤</sup><var>v</var><sub><var>c</var></sub>) <var>u</var><sub><var>k</var></sub></div>
+      <p>梯度下降将 <var>v</var><sub><var>c</var></sub> 拉向正样本 <var>u</var><sub><var>o</var></sub>、推离负样本 <var>u</var><sub><var>k</var></sub>，复杂度从 <var>O</var>(|<var>V</var>|<var>d</var>) 降至 <var>O</var>((<var>K</var>+1)<var>d</var>)。3/4 次幂分布压低了极高频停用词权重，让低频实义词获得更充分的负采样训练。</p>
+    </div>
+
+    <p>词向量相似度通常采用消除模长影响的<strong>余弦相似度</strong>：cos(<var>a</var>, <var>b</var>) = (<var>a</var> · <var>b</var>)/(‖<var>a</var>‖<sub>2</sub>‖<var>b</var>‖<sub>2</sub>)。</p>
+
+    <div class="box ex">
+      <p><strong>例 4（余弦相似度与 SGNS 算例）</strong>　（1）设 <var>v</var><sub>猫</sub>=(3,4,0)，<var>v</var><sub>狗</sub>=(12,5,0)，<var>v</var><sub>桌</sub>=(0,0,5)，求 cos(<var>v</var><sub>猫</sub>, <var>v</var><sub>狗</sub>) 与 cos(<var>v</var><sub>猫</sub>, <var>v</var><sub>桌</sub>)。（2）设二维 <var>v</var><sub><var>c</var></sub>=(1,0)，正样本 <var>u</var><sub><var>o</var></sub>=(1,1)，负样本 <var>u</var><sub>1</sub>=(−1,1)、<var>u</var><sub>2</sub>=(0,−2)，求 <var>J</var><sub>SGNS</sub> 与 ∂<var>J</var><sub>SGNS</sub>/∂<var>v</var><sub><var>c</var></sub>（σ(1)≈0.7311, σ(−1)≈0.2689, σ(0)=0.5）。</p>
+      <p><strong>解</strong>：（1）‖<var>v</var><sub>猫</sub>‖ = 5，‖<var>v</var><sub>狗</sub>‖ = 13，‖<var>v</var><sub>桌</sub>‖ = 5。于是 cos(<var>v</var><sub>猫</sub>, <var>v</var><sub>狗</sub>) = (3×12+4×5)/(5×13) = 56/65 ≈ <strong>0.8615</strong>；cos(<var>v</var><sub>猫</sub>, <var>v</var><sub>桌</sub>) = <strong>0</strong>。</p>
+      <p>（2）内积分别为 1, −1, 0。代入损失得 <var>J</var><sub>SGNS</sub> = −ln σ(1) − ln σ(1) − ln σ(0) = −2 ln(0.7311) − ln(0.5) ≈ <strong>1.3197</strong>。梯度 ∂<var>J</var>/∂<var>v</var><sub><var>c</var></sub> = (0.7311−1)(1,1) + 0.2689(−1,1) + 0.5(0,−2) ≈ <strong>(−0.5379, −1.0000)</strong>。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>静态词向量的多义词坍缩问题</strong>　Word2Vec 为每个词只存唯一向量，“苹果（水果）”与“苹果（公司）”只能混在同一个坐标点里。要随语境动态生成词表示，必须让模型读取上下文序列。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 5 章 ==================== -->
+  <section id="s5">
+    <h2>循环网络、门控机制与序列到序列</h2>
+    <p>要捕捉相距几十词的长程依赖，网络必须打破固定窗口限制。循环神经网络（RNN）通过时间步迭代更新隐藏状态 <var>h</var><sub><var>t</var></sub> = tanh(<var>W</var><sub><var>hh</var></sub><var>h</var><sub><var>t</var>−1</sub> + <var>W</var><sub><var>xh</var></sub><var>x</var><sub><var>t</var></sub> + <var>b</var>) 来承载任意长度的历史，但在长序列反向传播（BPTT）中遭遇致命瓶颈。</p>
+
+    <div class="box thm">
+      <p><strong>分析：RNN 连乘雅可比与梯度消失</strong>　由链式法则，从末端时刻 <var>T</var> 传回时刻 <var>t</var> 的梯度包含 <var>T</var>−<var>t</var> 步雅可比矩阵的连乘：</p>
+      <div class="math"><span class="frac"><span>∂<var>h</var><sub><var>T</var></sub></span><span>∂<var>h</var><sub><var>t</var></sub></span></span> = ∏<sub><var>k</var>=<var>t</var>+1</sub><sup><var>T</var></sup> diag(1 − <var>h</var><sub><var>k</var></sub><sup>2</sup>) <var>W</var><sub><var>hh</var></sub></div>
+      <p>由于 |tanh′| ≤ 1，当 <var>W</var><sub><var>hh</var></sub> 最大奇异值小于 1 或激活进入饱和区时，单步收缩因子上界 η &lt; 1，连乘模长按 η<sup><var>T</var>−<var>t</var></sup> <strong>指数衰减</strong>至 0（梯度消失）；反之若特征增长大于 1 则引发梯度爆炸。</p>
+    </div>
+
+    <h3>5.1 LSTM 加法通道与 Seq2Seq 信息瓶颈</h3>
+    <p>LSTM 通过引入<strong>细胞状态</strong> <var>c</var><sub><var>t</var></sub> 和三个门控阀门（遗忘门 <var>f</var><sub><var>t</var></sub>、输入门 <var>i</var><sub><var>t</var></sub>、输出门 <var>o</var><sub><var>t</var></sub>），把覆盖式矩阵乘法改为受控加法传送带：</p>
+    <div class="math"><var>f</var><sub><var>t</var></sub> = σ(<var>W</var><sub><var>f</var></sub>[<var>h</var><sub><var>t</var>−1</sub>, <var>x</var><sub><var>t</var></sub>] + <var>b</var><sub><var>f</var></sub>)，　<var>c</var><sub><var>t</var></sub> = <var>f</var><sub><var>t</var></sub> ⊙ <var>c</var><sub><var>t</var>−1</sub> + <var>i</var><sub><var>t</var></sub> ⊙ <var>c̃</var><sub><var>t</var></sub>，　<var>h</var><sub><var>t</var></sub> = <var>o</var><sub><var>t</var></sub> ⊙ tanh(<var>c</var><sub><var>t</var></sub>)</div>
+    <p>反向传播主通道 ∂<var>c</var><sub><var>t</var></sub>/∂<var>c</var><sub><var>t</var>−1</sub> 直接项为 diag(<var>f</var><sub><var>t</var></sub>)。只要遗忘门打开（<var>f</var><sub><var>t</var></sub> ≈ 1），梯度就能近乎无损地跨越长距离。</p>
+    <p>在翻译等任务中，<strong>Seq2Seq（Encoder-Decoder）</strong>先由编码器把整句压入定长末尾向量 <var>h</var><sub><var>T</var></sub>，再交给解码器展开。然而无论源句多长都被硬塞进单一向量，形成严重的<strong>编码信息瓶颈</strong>；加之 RNN 必须按时间步串行递归，无法在 GPU 上沿序列维并行训练。</p>
+
+    <div class="box ex">
+      <p><strong>例 5（20 步梯度衰减对比）</strong>　假设标量 RNN 中 <var>w</var><sub><var>hh</var></sub> = 0.8、沿途 tanh′ = 0.75；LSTM 加法通道遗忘门保持 <var>f</var><sub><var>t</var></sub> = 0.95。比较跨越 20 步后的梯度保留比例。</p>
+      <p><strong>解</strong>：RNN 主路径残余 (0.8 × 0.75)<sup>20</sup> = 0.60<sup>20</sup> ≈ <strong>3.656 × 10<sup>−5</sup></strong>；LSTM 主加法通道残余 0.95<sup>20</sup> ≈ <strong>0.3585</strong>，两者相差约 <strong>9,805 倍</strong>。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>梯度裁剪治不了梯度消失，LSTM 也受限于串行路径</strong>　Gradient Clipping 仅限制梯度范数上限以防爆炸，无法挽救趋近于 0 的消失梯度；而 LSTM 即使保留了加法通道，依然需要 <var>O</var>(<var>T</var>) 串行步数才能让首尾词交互。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 6 章 ==================== -->
+  <section id="s6">
+    <h2>缩放点积注意力与多头注意力</h2>
+    <p>注意力机制允许每个查询位置直接与序列所有键值对打分并加权求和，一步把任意两词之间的信息交互路径长度从 <var>O</var>(<var>T</var>) 降为 <var>O</var>(1)，彻底打破 Seq2Seq 瓶颈与递归串行限制。</p>
+
+    <div class="box def">
+      <p><strong>缩放点积注意力与多头注意力（MHA）</strong>：给定查询 <var>Q</var> ∈ ℝ<sup><var>T</var><sub><var>q</var></sub>×<var>d</var><sub><var>k</var></sub></sup>、键 <var>K</var> ∈ ℝ<sup><var>T</var><sub><var>k</var></sub>×<var>d</var><sub><var>k</var></sub></sup>、值 <var>V</var> ∈ ℝ<sup><var>T</var><sub><var>k</var></sub>×<var>d</var><sub><var>v</var></sub></sup>，注意力输出与多头拼接定义为：</p>
+      <div class="math">Attention(<var>Q</var>, <var>K</var>, <var>V</var>) = softmax(<span class="frac"><span><var>Q</var><var>K</var><sup>⊤</sup></span><span>√<var>d</var><sub><var>k</var></sub></span></span>) <var>V</var>，　MHA(<var>Q</var>, <var>K</var>, <var>V</var>) = Concat(head<sub>1</sub>, …, head<sub><var>h</var></sub>)<var>W</var><sup><var>O</var></sup></div>
+      <p>其中 head<sub><var>i</var></sub> = Attention(<var>Q</var><var>W</var><sub><var>i</var></sub><sup><var>Q</var></sup>, <var>K</var><var>W</var><sub><var>i</var></sub><sup><var>K</var></sup>, <var>V</var><var>W</var><sub><var>i</var></sub><sup><var>V</var></sup>)，典型取 <var>d</var><sub><var>k</var></sub> = <var>d</var><sub><var>v</var></sub> = <var>d</var><sub>model</sub>/<var>h</var>。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>证明：为何点积必须除以 √<var>d</var><sub><var>k</var></sub></strong>　设向量 <var>q</var>, <var>k</var> ∈ ℝ<sup><var>d</var><sub><var>k</var></sub></sup> 各分量独立同分布，满足 E[<var>q</var><sub><var>i</var></sub>] = E[<var>k</var><sub><var>i</var></sub>] = 0，Var(<var>q</var><sub><var>i</var></sub>) = Var(<var>k</var><sub><var>i</var></sub>) = 1。记点积 <var>z</var> = ∑<sub><var>i</var>=1</sub><sup><var>d</var><sub><var>k</var></sub></sup> <var>q</var><sub><var>i</var></sub><var>k</var><sub><var>i</var></sub>，由独立性得 E[<var>q</var><sub><var>i</var></sub><var>k</var><sub><var>i</var></sub>] = 0 且：</p>
+      <div class="math">Var(<var>q</var><sub><var>i</var></sub><var>k</var><sub><var>i</var></sub>) = E[<var>q</var><sub><var>i</var></sub><sup>2</sup>]E[<var>k</var><sub><var>i</var></sub><sup>2</sup>] − 0 = 1　⇒　Var(<var>z</var>) = ∑<sub><var>i</var>=1</sub><sup><var>d</var><sub><var>k</var></sub></sup> Var(<var>q</var><sub><var>i</var></sub><var>k</var><sub><var>i</var></sub>) = <var>d</var><sub><var>k</var></sub></div>
+      <p>若不缩放，标准差 √<var>d</var><sub><var>k</var></sub> 会把大的点积推入 softmax 极化饱和区，使梯度趋零。除以 √<var>d</var><sub><var>k</var></sub> 后 Var(<var>z</var>/√<var>d</var><sub><var>k</var></sub>) = 1，使梯度保持稳定。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 6（3 词、<var>d</var><sub><var>k</var></sub> = 2 缩放点积注意力手算）</strong>　设 <var>Q</var> = [[1,0],[0,1],[1,1]]，<var>K</var> = [[1,0],[1,1],[0,1]]，<var>V</var> = [[1,2],[3,0],[0,4]]。计算注意力权重与输出。</p>
+      <p><strong>解</strong>：原始 <var>Q</var><var>K</var><sup>⊤</sup> 三行分别为 [1,1,0], [0,1,1], [1,2,1]。除以 √2 ≈ 1.4142 得缩放得分：</p>
+      <p><var>s</var><sub>1</sub> = [0.7071, 0.7071, 0]，<var>s</var><sub>2</sub> = [0, 0.7071, 0.7071]，<var>s</var><sub>3</sub> = [0.7071, 1.4142, 0.7071]。</p>
+      <p>取指数（e<sup>0.7071</sup>≈2.0281, e<sup>1.4142</sup>≈4.1133）并按行归一化得权重 <var>A</var>：</p>
+      <ul>
+        <li>第 1 行和 5.0562 → <var>a</var><sub>1</sub> ≈ [0.4011, 0.4011, 0.1978] → <var>o</var><sub>1</sub> = <var>a</var><sub>1</sub><var>V</var> ≈ <strong>[1.6044, 1.5933]</strong></li>
+        <li>第 2 行对称 → <var>a</var><sub>2</sub> ≈ [0.1978, 0.4011, 0.4011] → <var>o</var><sub>2</sub> = <var>a</var><sub>2</sub><var>V</var> ≈ <strong>[1.4011, 2.0000]</strong></li>
+        <li>第 3 行和 8.1695 → <var>a</var><sub>3</sub> ≈ [0.2483, 0.5035, 0.2483] → <var>o</var><sub>3</sub> = <var>a</var><sub>3</sub><var>V</var> ≈ <strong>[1.7587, 1.4895]</strong></li>
+      </ul>
+    </div>
+
+<pre><code class="language-python">import numpy as np
+
+Q = np.array([[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
+K = np.array([[1.0, 0.0], [1.0, 1.0], [0.0, 1.0]])
+V = np.array([[1.0, 2.0], [3.0, 0.0], [0.0, 4.0]])
+
+scores = (Q @ K.T) / np.sqrt(Q.shape[1])
+exp_s = np.exp(scores - np.max(scores, axis=-1, keepdims=True))
+attn = exp_s / exp_s.sum(axis=-1, keepdims=True)
+out = attn @ V
+
+print("Weights:\n", np.round(attn, 4))
+print("Output:\n", np.round(out, 4))</code></pre>
+
+    <div class="box warn">
+      <p><strong>多头注意力并非让投影开销乘以 <var>h</var> 倍</strong>　由于每头维数降为 <var>d</var><sub>model</sub>/<var>h</var>，<var>h</var> 个头的总投影参数量仍为 <var>d</var><sub>model</sub><sup>2</sup>，与单头同量级，但能同时在多个子空间捕捉句法、指代与局部搭配。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 7 章 ==================== -->
+  <section id="s7">
+    <h2>Transformer 架构、位置编码与参数账本</h2>
+    <p>纯自注意力满足<strong>置换等变性</strong>（打乱词序输出仅跟着重排），无法分辨“猫追狗”和“狗追猫”。Transformer 通过位置编码、因果掩码与残差归一化布局解决了序感知与百层稳定训练难题。</p>
+
+    <h3>7.1 因果掩码、RoPE 旋转不变性与 Pre-LN</h3>
+    <ul>
+      <li><strong>因果掩码（Causal Mask）</strong>：自回归解码中，在 softmax 前向 <var>Q</var><var>K</var><sup>⊤</sup>/√<var>d</var><sub><var>k</var></sub> 的上三角（<var>j</var> &gt; <var>t</var>）加上 −∞，使未来位置权重归零，阻止信息泄露。</li>
+      <li><strong>RoPE（旋转位置编码）</strong>：将每对二维特征视作平面向量，对位置 <var>m</var> 的查询与位置 <var>n</var> 的键分别乘以正交旋转矩阵 <var>R</var>(<var>m</var>θ) 与 <var>R</var>(<var>n</var>θ)。利用 <var>R</var>(<var>m</var>θ)<sup>⊤</sup><var>R</var>(<var>n</var>θ) = <var>R</var>((<var>n</var>−<var>m</var>)θ)，内积 (<var>R</var>(<var>m</var>θ)<var>q</var>)<sup>⊤</sup>(<var>R</var>(<var>n</var>θ)<var>k</var>) = <var>q</var><sup>⊤</sup><var>R</var>((<var>n</var>−<var>m</var>)θ)<var>k</var> 天然只依赖<strong>相对位置差 (<var>n</var>−<var>m</var>)</strong>，兼具绝对注入与相对感知。</li>
+      <li><strong>Pre-LN vs Post-LN</strong>：Post-LN（LN(<var>x</var> + Sub(<var>x</var>))）让残差干道每层经受 LN 缩放，深层初训不稳定；现代 LLM 普遍采用 <strong>Pre-LN / Pre-RMSNorm</strong>（<var>x</var> + Sub(Norm(<var>x</var>))），保持恒等残差干道畅通无阻。</li>
+    </ul>
+
+    <div class="box ex">
+      <p><strong>例 7（小型 Transformer 参数账本与复杂度临界长度）</strong>　设无偏置 Pre-RMSNorm Decoder-only 模型：<var>V</var> = 32,000，<var>d</var> = 512，<var>L</var> = 6，标准两层 FFN（<var>d</var><sub>ff</sub> = 4<var>d</var> = 2048），输入 Embedding 与输出 LM Head 不绑定。求：（1）精确参数量；（2）<var>O</var>(<var>T</var><sup>2</sup><var>d</var>) 注意力交互与 <var>O</var>(<var>T</var><var>d</var><sup>2</sup>) 线性层 FLOPs 相等的临界序列长度。</p>
+      <p><strong>解</strong>：（1）单层参数：自注意力 4 个 <var>d</var>×<var>d</var> 矩阵共 4<var>d</var><sup>2</sup> = 1,048,576；FFN 两矩阵共 2×<var>d</var>×4<var>d</var> = 8<var>d</var><sup>2</sup> = 2,097,152；2 个 RMSNorm 共 2<var>d</var> = 1,024。单层合计 12<var>d</var><sup>2</sup> + 2<var>d</var> = <strong>3,146,752</strong>。6 层主干共 <strong>18,880,512</strong>。头尾 Embedding + 最终 Norm + LM Head 共 2<var>V</var><var>d</var> + <var>d</var> = <strong>32,768,512</strong>。总参数量 = <strong>51,649,024</strong>（约 51.65M，头尾竟占 63.44%；若绑定权重则为 35,265,024）。</p>
+      <p>（2）前向 FLOPs（<var>m</var>×<var>k</var> 乘 <var>k</var>×<var>n</var> 需 2<var>mkn</var>）：注意力矩阵乘 <var>Q</var><var>K</var><sup>⊤</sup> 与 Attn·<var>V</var> 合占 <strong>4<var>T</var><sup>2</sup><var>d</var></strong>；全层 12<var>d</var><sup>2</sup> 个线性权重对 <var>T</var> 个 token 共占 <strong>24<var>T</var><var>d</var><sup>2</sup></strong>（仅算 QKVO 投影则为 8<var>T</var><var>d</var><sup>2</sup>）。令 4<var>T</var><sup>2</sup><var>d</var> = 24<var>T</var><var>d</var><sup>2</sup>，得全层算力临界长度 <var>T</var><sub>crit</sub> = <strong>6<var>d</var> = 3,072</strong>（仅对比投影时为 2<var>d</var> = 1,024）。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>短上下文下算力瓶颈不是 <var>T</var><sup>2</sup></strong>　对大型模型 <var>d</var> = 4096，临界长度 6<var>d</var> = 24,576。在几千 token 常规长度下，线性层（FFN 与投影）消耗超过 85% 的算力；只有跨过数万长上下文阈值后，<var>O</var>(<var>T</var><sup>2</sup><var>d</var>) 算力与 KV Cache 显存才成为主导瓶颈。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 8 章 ==================== -->
+  <section id="s8">
+    <h2>预训练、指令微调与解码采样策略</h2>
+    <p>自回归<strong>预训练</strong>让模型学会续写互联网文本，注入知识与语法；<strong>指令微调（SFT）</strong>通过掩去提示部分的问答对监督学习，将其对齐为对话格式；<strong>偏好对齐（RLHF / DPO）</strong>则利用成对人类偏好拉大优质回答与劣质回答的相对概率差。到推理生成阶段，还需控制从 logits 向量 <var>z</var> ∈ ℝ<sup><var>V</var></sup> 采样的随机性与质量。</p>
+
+    <div class="box def">
+      <p><strong>温度缩放、Top-<var>k</var> 与 Top-<var>p</var>（核采样）</strong>：</p>
+      <ul>
+        <li><strong>温度 τ</strong>：<var>p</var><sub><var>i</var></sub>(τ) = exp(<var>z</var><sub><var>i</var></sub>/τ) / ∑<sub><var>j</var></sub> exp(<var>z</var><sub><var>j</var></sub>/τ)。τ &lt; 1 使概率集中（τ → 0⁺ 退化为贪心），τ &gt; 1 使分布趋平。</li>
+        <li><strong>Top-<var>k</var></strong>：只保留概率最高的 <var>k</var> 个词，其余置 0 后重归一化。</li>
+        <li><strong>Top-<var>p</var>（Nucleus）</strong>：降序累加概率，取最小前缀集合 <var>S</var> 使 ∑<sub><var>i</var>∈<var>S</var></sub> <var>p</var><sub><var>i</var></sub> ≥ <var>p</var>，截断长尾并重归一化，候选数随分布平坦度自适应变化。</li>
+      </ul>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 8（5 词 logits 的温度与截断重归一化手算）</strong>　设 5 词 <code>["是","可能","大概","绝对","香蕉"]</code> 的 logits 为 <var>z</var> = [4, 3, 2, 1, 0]。求 τ=1.0, 0.5, 2.0 的分布，以及 τ=1.0 下的 Top-<var>k</var>=3，并对比 τ=1.0 与 τ=2.0 下的 Top-<var>p</var>=0.85。</p>
+      <p><strong>解</strong>：用 Python 或查 e<sup>0..4</sup> 值逐一计算并归一化，结果如下表：</p>
+      <table>
+        <thead><tr><th>词 (<var>z</var>)</th><th>τ=1.0</th><th>τ=0.5</th><th>τ=2.0</th><th>τ=1.0, Top-<var>k</var>=3</th><th>τ=1.0, Top-<var>p</var>=0.85</th><th>τ=2.0, Top-<var>p</var>=0.85</th></tr></thead>
+        <tbody>
+          <tr><td><code>是</code> (4)</td><td>0.6364</td><td>0.8647</td><td>0.4287</td><td>0.6652</td><td>0.7311</td><td>0.4551</td></tr>
+          <tr><td><code>可能</code> (3)</td><td>0.2341</td><td>0.1170</td><td>0.2600</td><td>0.2447</td><td>0.2689</td><td>0.2760</td></tr>
+          <tr><td><code>大概</code> (2)</td><td>0.0861</td><td>0.0158</td><td>0.1577</td><td>0.0900</td><td>0 (截断)</td><td>0.1674</td></tr>
+          <tr><td><code>绝对</code> (1)</td><td>0.0317</td><td>0.0021</td><td>0.0956</td><td>0</td><td>0</td><td>0.1015</td></tr>
+          <tr><td><code>香蕉</code> (0)</td><td>0.0117</td><td>0.0003</td><td>0.0580</td><td>0</td><td>0</td><td>0 (截断)</td></tr>
+        </tbody>
+      </table>
+      <p><strong>关键观察</strong>：τ=1.0 时前 3 词和为 0.9567，Top-<var>k</var>=3 除以 0.9567 即得第 5 列。而 Top-<var>p</var>=0.85 在 τ=1.0 时前 2 词之和 0.6364+0.2341 = 0.8705 ≥ 0.85，仅留 2 词；到 τ=2.0 时分布变平，前 3 词累计仅 0.8463 &lt; 0.85，故自动扩充保留 4 词（之和 0.9420），仍干净剔除了“香蕉”。</p>
+    </div>
+
+<pre><code class="language-python">import numpy as np
+
+logits = np.array([4.0, 3.0, 2.0, 1.0, 0.0])
+
+def softmax_temp(z, tau=1.0):
+    s = z / tau
+    e = np.exp(s - np.max(s))
+    return e / e.sum()
+
+def top_k_probs(probs, k):
+    idx = np.argsort(probs)[::-1][:k]
+    m = np.zeros_like(probs); m[idx] = probs[idx]
+    return m / m.sum()
+
+def top_p_probs(probs, p):
+    order = np.argsort(probs)[::-1]
+    cutoff = np.searchsorted(np.cumsum(probs[order]), p) + 1
+    m = np.zeros_like(probs); m[order[:cutoff]] = probs[order[:cutoff]]
+    return m / m.sum()
+
+p1, p2 = softmax_temp(logits, 1.0), softmax_temp(logits, 2.0)
+print("tau=1.0:", np.round(p1, 4), "tau=0.5:", np.round(softmax_temp(logits, 0.5), 4))
+print("top-k=3:", np.round(top_k_probs(p1, 3), 4))
+print("top-p=0.85 (tau=1.0):", np.round(top_p_probs(p1, 0.85), 4))
+print("top-p=0.85 (tau=2.0):", np.round(top_p_probs(p2, 0.85), 4))</code></pre>
+
+    <div class="box warn">
+      <p><strong>开放对话为何不用 Beam Search？</strong>　在无强约束的开放生成中，高先验频率的空洞模板句会让束搜索退化为枯燥且陷入无限循环重复的文本；适度温度配合核采样才能兼顾连贯与多样性。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 9 章 ==================== -->
+  <section id="s9">
+    <h2>评测指标与常见陷阱</h2>
+    <p>生成任务没有唯一标准答案，如何设计不被模型“刷分”的评测体系，是 NLP 工程中最易踩坑的环节。</p>
+
+    <div class="box def">
+      <p><strong>BLEU 与简短惩罚（Brevity Penalty, BP）</strong>：设候选句长 <var>c</var>、参考句长 <var>r</var>，经参考句最大频次裁剪后的 <var>n</var>-gram 修正精确率为 <var>p</var><sub><var>n</var></sub>，均匀权重 <var>w</var><sub><var>n</var></sub> = 1/<var>N</var>：</p>
+      <div class="math">BLEU = BP · exp( ∑<sub><var>n</var>=1</sub><sup><var>N</var></sup> <var>w</var><sub><var>n</var></sub> ln <var>p</var><sub><var>n</var></sub> )，　BP = { 1 若 <var>c</var> &gt; <var>r</var>；　exp(1 − <var>r</var>/<var>c</var>) 若 <var>c</var> ≤ <var>r</var> }</div>
+      <p><strong>BP 推导直觉</strong>：若无罚短项，仅输出参考句中最把握的 1 个词即可骗取 100% 精确率。exp(1 − <var>r</var>/<var>c</var>) 在 <var>c</var> = <var>r</var> 处平滑接上 1，而当长度减半（<var>c</var> = <var>r</var>/2）时罚分猛跌至 e<sup>−1</sup> ≈ 0.3679，替代召回率约束译文完整性。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 9（BLEU-2 手算）</strong>　参考句 <code>"the cat is on the mat"</code>（<var>r</var> = 6），候选句 <code>"the cat on mat"</code>（<var>c</var> = 4）。计算 BLEU-2（<var>w</var><sub>1</sub> = <var>w</var><sub>2</sub> = 0.5）。</p>
+      <p><strong>解</strong>：1-gram 4 词全中，故 <var>p</var><sub>1</sub> = 4/4 = 1.0；候选 3 个 2-gram <code>("the cat","cat on","on mat")</code> 中仅 <code>"the cat"</code> 命中参考，故 <var>p</var><sub>2</sub> = 1/3。因 <var>c</var> ≤ <var>r</var>，BP = exp(1 − 6/4) = exp(−0.5) ≈ 0.6065。因此 BLEU-2 = 0.6065 × (1.0 × 1/3)<sup>0.5</sup> ≈ <strong>0.3502</strong>（35.02 分）。</p>
+    </div>
+
+    <h3>9.1 数据污染、人工盲评与 NumPy Bigram 生成闭环</h3>
+    <p>大模型评测的头号隐患是<strong>测试集污染</strong>（训练语料意外混入公开基准题库导致“背题虚高”），需通过字符串去重、动态新题（发布于训练截止期后）与换参改写检验识别。人工成对盲评则必须随机交换左右顺序以消除<strong>位置偏置</strong>，并做长度回归控制<strong>冗长偏置</strong>。</p>
+    <p>下面用 20 行独立 NumPy 代码构建字符级 Bigram 语言模型（含加一平滑与随机采样），串联全讲义的概率计数与解码生成闭环：</p>
+<pre><code class="language-python">import numpy as np
+
+text = "自然语言处理研究语言规律，语言模型学习概率分布，概率分布驱动语言生成。"
+chars = sorted(list(set(text)))
+stoi = {ch: i for i, ch in enumerate(chars)}
+itos = {i: ch for i, ch in enumerate(chars)}
+V = len(chars)
+
+counts = np.ones((V, V), dtype=float)  # 加一平滑
+for a, b in zip(text[:-1], text[1:]):
+    counts[stoi[a], stoi[b]] += 1.0
+probs = counts / counts.sum(axis=1, keepdims=True)
+
+rng = np.random.default_rng(42)
+curr = stoi["语"]
+out = [itos[curr]]
+for _ in range(15):
+    curr = int(rng.choice(V, p=probs[curr]))
+    out.append(itos[curr])
+print("V =", V, "生成：", "".join(out))
+# 实测输出：V = 24 生成： 语言模言研分，自自动模律，生规概</code></pre>
+
+    <div class="box warn">
+      <p><strong>把 BLEU 当成语义度量</strong>　BLEU 只检查表层 <var>n</var>-gram 重合：同义词替换直接判零重合，漏掉否定词 <code>"not"</code> 却仍能拿高分。开放生成应结合语义嵌入指标、代码单测与控偏盲评。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 习题与解答 ==================== -->
+  <section id="exercises">
+    <h2>习题与解答</h2>
+    <div class="exercises"><ol>
+      <li><strong>（齐普夫定律）</strong>微型语料词表 <var>V</var> = 5，满足标准齐普夫定律（<var>s</var> = 1），最高频词出现 60 次。求总词数 <var>N</var> 与第 1 高频词占比。
+        <details class="sol"><summary>查看解答</summary><p>词频依次为 60, 30, 20, 15, 12，总词数 <var>N</var> = 137，最高频词占比为 60/137 ≈ 43.80%。</p></details></li>
+      <li><strong>（BPE 合并顺序）</strong>按例 2 前 3 条规则 <code>[(w,e)→we, (r,&lt;/w&gt;)→r&lt;/w&gt;, (l,o)→lo]</code> 编码 <code>"newer"</code> 与 <code>"west"</code>，并构造一个反例说明合并顺序为何不可随意交换。
+        <details class="sol"><summary>查看解答</summary><p><code>newer</code> → <code>['n','e','we','r&lt;/w&gt;']</code>；<code>west</code> → <code>['we','s','t','&lt;/w&gt;']</code>。若规则 1 为 <code>(a,b)→ab</code>、规则 2 为 <code>(b,c)→bc</code>，对 <code>"abc"</code> 按顺序得 <code>['ab','c']</code>，交换顺序则变为 <code>['a','bc']</code>。</p></details></li>
+      <li><strong>（困惑度）</strong>2 词测试序列的条件概率依次为 0.2 与 0.5，求平均自然对数交叉熵 <var>H</var> 与困惑度 PPL。
+        <details class="sol"><summary>查看解答</summary><p>整句概率 0.1，<var>H</var> = −(1/2)ln(0.1) ≈ 1.1513，PPL = 0.1<sup>−1/2</sup> = √10 ≈ 3.1623。</p></details></li>
+      <li><strong>（余弦与负采样）</strong>计算 <var>a</var>=(1,2,2) 与 <var>b</var>=(2,1,−2)、<var>c</var>=(3,0,4) 的余弦相似度，并说明 SGNS 为何用 3/4 次幂噪声分布。
+        <details class="sol"><summary>查看解答</summary><p>‖<var>a</var>‖=3, ‖<var>b</var>‖=3, ‖<var>c</var>‖=5，故 cos(<var>a</var>,<var>b</var>) = 0（正交），cos(<var>a</var>,<var>c</var>) = 11/15 ≈ 0.7333。3/4 次幂能压低高频停用词采样率、提高低频实义词被充分训练的概率。</p></details></li>
+      <li><strong>（门控与残差）</strong>从反向传播导数角度说明 LSTM 细胞状态更新与 Pre-LN 残差连接缓解梯度消失的共同机理。
+        <details class="sol"><summary>查看解答</summary><p>两者均构造了加法恒等干道：LSTM 中 ∂<var>c</var><sub><var>t</var></sub>/∂<var>c</var><sub><var>t</var>−1</sub> 主项为 diag(<var>f</var><sub><var>t</var></sub>)，遗忘门打开时近似恒等；Pre-LN 中 ∂<var>x</var><sub><var>l</var>+1</sub>/∂<var>x</var><sub><var>l</var></sub> = <var>I</var> + ∂<var>F</var>/∂<var>x</var><sub><var>l</var></sub>，恒等矩阵 <var>I</var> 让顶层梯度直达底层。</p></details></li>
+      <li><strong>（注意力缩放）</strong>当 <var>d</var><sub><var>k</var></sub> = 64 时未缩放点积标准差是多少？设 <var>q</var>=(2,0)，<var>k</var><sub>1</sub>=(1,1)，<var>k</var><sub>2</sub>=(0,2)，求缩放后的注意力权重。
+        <details class="sol"><summary>查看解答</summary><p><var>d</var><sub><var>k</var></sub>=64 时点积方差为 64，标准差为 8。对 <var>q</var>=(2,0) 除以 √2 得 [√2, 0]，softmax 后为 [e<sup>√2</sup>/(e<sup>√2</sup>+1), 1/(e<sup>√2</sup>+1)] ≈ [0.8044, 0.1956]。</p></details></li>
+      <li><strong>（SwiGLU 参数账本）</strong>某 Pre-RMSNorm 模型含 <var>V</var>=50,000, <var>d</var>=1024, <var>L</var>=12，SwiGLU 有 3 个 <var>d</var>×<var>d</var><sub>ff</sub> 矩阵（<var>d</var><sub>ff</sub>=2816），无偏置且头尾不绑定，求总参数量。
+        <details class="sol"><summary>查看解答</summary><p>单层：4<var>d</var><sup>2</sup> + 3<var>d</var><var>d</var><sub>ff</sub> + 2<var>d</var> = 4,194,304 + 8,650,752 + 2,048 = 12,847,104。12 层合 154,165,248，加上头尾 2<var>V</var><var>d</var>+<var>d</var> = 102,401,024，总计 <strong>256,566,272</strong>（约 256.57M）。</p></details></li>
+      <li><strong>（温度缩放）</strong>给定 logits <var>z</var> = [2, 2, 0]，分别求 τ=1.0 与 τ=0.5 的分布，并指出 τ → 0<sup>+</sup> 与 τ → +∞ 的极限。
+        <details class="sol"><summary>查看解答</summary><p>τ=1.0 得 [0.4683, 0.4683, 0.0634]；τ=0.5 得 [0.4955, 0.4955, 0.0091]。τ → 0<sup>+</sup> 收敛至最大并列项均分 [0.5, 0.5, 0]；τ → +∞ 收敛至均匀分布 [1/3, 1/3, 1/3]。</p></details></li>
+      <li><strong>（BLEU 局限）</strong>若候选句长度减半（<var>c</var>=5, <var>r</var>=10）但 <var>n</var>-gram 全命中，BP 是多少？另举一例说明 BLEU 为何会误判语义。
+        <details class="sol"><summary>查看解答</summary><p>BP = exp(1 − 10/5) = e<sup>−1</sup> ≈ 0.3679。语义误判例子：漏掉或错添否定词 <code>"not"</code> 时表面重合度仍极高但意思相反；或使用完全等价的同义词替换却导致 <var>n</var>-gram 命中掉零。</p></details></li>
+    </ol></div>
+  </section>
+
+  <!-- ==================== 延伸阅读 ==================== -->
+  <section id="reading">
+    <h2>延伸阅读</h2>
+    <ul class="reading-list">
+      <li><a href="https://web.stanford.edu/~jurafsky/slp3/" target="_blank" rel="noopener">Jurafsky &amp; Martin《Speech and Language Processing (3rd ed. draft)》</a> · NLP 经典权威教材，系统涵盖分词、n-gram、词向量、RNN 与 Transformer。</li>
+      <li><a href="https://web.stanford.edu/class/cs224n/" target="_blank" rel="noopener">Stanford CS224N: Natural Language Processing with Deep Learning</a> · 斯坦福深度学习与自然语言处理公开课。</li>
+      <li><a href="https://stanford-cs336.github.io/spring2025/" target="_blank" rel="noopener">Stanford CS336: Language Modeling from Scratch</a> · 从零构建大语言模型的 BPE、参数账本、缩放定律与评测指南。</li>
+      <li><a href="https://zh.d2l.ai/" target="_blank" rel="noopener">《动手学深度学习》中文版</a> · 配套可运行代码教材，重点精读现代循环神经网络与注意力机制章节。</li>
+    </ul>
+  </section>
+
+  <div class="summary-card"><h2>本讲要点</h2><ul>
+    <li>语言呈离散稀疏与齐普夫长尾分布，BPE（按合并优先级编码）与连续词向量是解决 OOV 与语义泛化的基石。</li>
+    <li>n-gram 靠平滑防零概率塌缩；不同分词器间不可直接比较 PPL，必须按每字节比特数（BPB）归一化。</li>
+    <li>LSTM 以加法通道保持长程梯度，Transformer 以缩放点积（除以 √<var>d</var><sub><var>k</var></sub> 稳方差）、RoPE 与 Pre-RMSNorm 实现并行与深层扩展。</li>
+    <li>工程实践中需核算 <var>T</var><sub>crit</sub>=6<var>d</var> 算力相变点、理解温度与核采样重归一化力学，并严防测试集污染与评测偏置。</li>
+  </ul></div>
+
+  <div class="pager"><a href="/notes/">← 全部讲义</a><a href="/core/#course-nlp">在学习路线中查看这门课 →</a></div>
+</main>
+<footer>拾光 · 计算机科学学习资料</footer>
+</body>
+</html>

@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="zh-CN" data-sky="article">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>算法设计与分析 · 完整讲义 · 拾光</title>
+<meta name="description" content="算法正确性证明、渐近复杂度与主定理、分治与线性选择、贪心交换论证、动态规划重构、图论最短路与最小生成树、摊还分析及 P vs NP 与近似算法。">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/notes/notes.css">
+<link rel="stylesheet" href="/assets/celestial.css">
+</head>
+<body>
+<header><nav><a href="/">拾光</a><a href="/path/">登神之路</a><a href="/notes/">完整讲义</a><a href="/roadmap/">四年学习地图</a><a href="/core/sequence/">课程指南</a></nav></header>
+<main class="notes">
+  <p class="crumb">拾光讲义 · 专业核心</p>
+  <h1>算法设计与分析</h1>
+  <p class="lead">从“写出能跑的程序”跨向“证明它必然正确、算清它为何够快、在难解问题前给出有保障的近似”。</p>
+  <p class="meta"><span><b>先修</b>　数据结构、离散数学与概率基础</span><span><b>建议用时</b>　12–16 小时</span><span><b>学完你能</b>　严格证明算法正确性，求解递推式并独立设计 DP 重构、图算法、摊还分析与近似比证明</span></p>
+
+  <nav class="toc" aria-label="本讲义目录"><h2>目录</h2><ol>
+    <li><a href="#s1">算法正确性与渐近复杂度</a></li>
+    <li><a href="#s2">递推式与主定理</a></li>
+    <li><a href="#s3">分治策略与线性时间选择</a></li>
+    <li><a href="#s4">贪心与交换论证证明</a></li>
+    <li><a href="#s5">动态规划与状态重构</a></li>
+    <li><a href="#s6">图算法：最短路与最小生成树</a></li>
+    <li><a href="#s7">摊还分析</a></li>
+    <li><a href="#s8">计算复杂性、P vs NP 与近似算法</a></li>
+    <li><a href="#exercises">习题与解答</a></li>
+    <li><a href="#reading">延伸阅读</a></li>
+  </ol></nav>
+
+  <section id="s1">
+    <h2>算法正确性与渐近复杂度</h2>
+    <p>跑过十组测试不代表算法正确，实测毫秒数小也不代表复杂度更优。算法分析把“正确性”与“效率”从硬件和具体输入中剥离：前者保证一切合法输入都在有限步内得到正确输出，后者刻画规模 <var>n</var> → ∞ 时资源消耗的增长阶。</p>
+
+    <h3>循环不变式三步法</h3>
+    <p>带循环的程序就像一列多米诺骨牌：只要在起点前成立、且每一轮都能把性质安全传给下一轮，循环退出时就必然收获全局正确性。</p>
+    <div class="box def">
+      <p><strong>循环不变式（Loop Invariant）</strong>：在循环体执行前后保持为真的断言，须验证三步：</p>
+      <ul>
+        <li><strong>初始化</strong>：第一次进入循环条件判断前为真。</li>
+        <li><strong>保持</strong>：若本轮迭代开始前为真，则迭代执行完毕、下次判断前仍为真。</li>
+        <li><strong>终止</strong>：循环退出时，联立“不变式”与“退出条件”推导出算法正确性。</li>
+      </ul>
+    </div>
+
+    <div class="box thm">
+      <p><strong>插入排序正确性证明</strong>：输入 <var>A</var>[0 .. <var>n</var> − 1]，外层 <var>j</var> 从 1 到 <var>n</var> − 1 将 <var>key</var> = <var>A</var>[<var>j</var>] 插入左侧有序区。<strong>不变式</strong>：每次外层迭代开始前，<var>A</var>[0 .. <var>j</var> − 1] 由原前 <var>j</var> 个元素组成且非降序排列。</p>
+      <p><strong>证明</strong>：(1) <em>初始化</em>：<var>j</var> = 1 时 <var>A</var>[0 .. 0] 仅 1 元素，天然有序。(2) <em>保持</em>：内层循环将严格大于 <var>key</var> 的元素右移一位腾出空位，再写入 <var>key</var>；空位左方 ≤ <var>key</var>、右方 &gt; <var>key</var>，故 <var>A</var>[0 .. <var>j</var>] 有序且元素多重集不变，<var>j</var> 增 1 后成立。(3) <em>终止</em>：<var>j</var> = <var>n</var> 时退出，代入不变式得 <var>A</var>[0 .. <var>n</var> − 1] 整体有序。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 1（插入排序逐轮追踪）</strong>　输入 <var>A</var> = [5, 2, 4, 6, 1, 3]，每轮结束状态如下：</p>
+      <table>
+        <thead><tr><th>轮次 <var>j</var></th><th><var>key</var></th><th>本轮结束后数组 <var>A</var></th><th>已就位有序区</th></tr></thead>
+        <tbody>
+          <tr><td>初始</td><td>—</td><td>[5, 2, 4, 6, 1, 3]</td><td><var>A</var>[0 .. 0] = [5]</td></tr>
+          <tr><td>1</td><td>2</td><td>[2, 5, 4, 6, 1, 3]</td><td><var>A</var>[0 .. 1] = [2, 5]</td></tr>
+          <tr><td>2</td><td>4</td><td>[2, 4, 5, 6, 1, 3]</td><td><var>A</var>[0 .. 2] = [2, 4, 5]</td></tr>
+          <tr><td>3</td><td>6</td><td>[2, 4, 5, 6, 1, 3]</td><td><var>A</var>[0 .. 3] = [2, 4, 5, 6]</td></tr>
+          <tr><td>4</td><td>1</td><td>[1, 2, 4, 5, 6, 3]</td><td><var>A</var>[0 .. 4] = [1, 2, 4, 5, 6]</td></tr>
+          <tr><td>5</td><td>3</td><td>[1, 2, 3, 4, 5, 6]</td><td><var>A</var>[0 .. 5] = [1, 2, 3, 4, 5, 6]</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>渐近记号：O、Ω、Θ 与严格小记号</h3>
+    <p>直觉上，<var>O</var> 对应“≤”，Ω 对应“≥”，Θ 对应“=”，小 <var>o</var> 与 ω 则对应严格“&lt;”与“&gt;”。</p>
+    <div class="box def">
+      <p><strong>渐近记号定义</strong>（设 <var>f</var>(<var>n</var>), <var>g</var>(<var>n</var>) 渐近非负）：</p>
+      <div class="math"><var>O</var>(<var>g</var>(<var>n</var>)) = { <var>f</var> : ∃ <var>c</var>&gt;0, <var>n</var><sub>0</sub>&gt;0, ∀ <var>n</var>≥<var>n</var><sub>0</sub>, 0 ≤ <var>f</var>(<var>n</var>) ≤ <var>c</var>·<var>g</var>(<var>n</var>) }</div>
+      <div class="math">Ω(<var>g</var>(<var>n</var>)) = { <var>f</var> : ∃ <var>c</var>&gt;0, <var>n</var><sub>0</sub>&gt;0, ∀ <var>n</var>≥<var>n</var><sub>0</sub>, 0 ≤ <var>c</var>·<var>g</var>(<var>n</var>) ≤ <var>f</var>(<var>n</var>) }</div>
+      <div class="math">Θ(<var>g</var>(<var>n</var>)) = { <var>f</var> : ∃ <var>c</var><sub>1</sub>,<var>c</var><sub>2</sub>,<var>n</var><sub>0</sub>&gt;0, ∀ <var>n</var>≥<var>n</var><sub>0</sub>, <var>c</var><sub>1</sub>·<var>g</var>(<var>n</var>) ≤ <var>f</var>(<var>n</var>) ≤ <var>c</var><sub>2</sub>·<var>g</var>(<var>n</var>) }</div>
+      <p>显然 <var>f</var> ∈ Θ(<var>g</var>) ⇔ <var>f</var> ∈ <var>O</var>(<var>g</var>) 且 <var>f</var> ∈ Ω(<var>g</var>)。若极限 <var>L</var> = lim<sub><var>n</var>→∞</sub> <var>f</var>(<var>n</var>)/<var>g</var>(<var>n</var>) 存在：<var>L</var> = 0 ⇒ <var>f</var> ∈ <var>o</var>(<var>g</var>)；0 &lt; <var>L</var> &lt; ∞ ⇒ <var>f</var> ∈ Θ(<var>g</var>)；<var>L</var> = ∞ ⇒ <var>f</var> ∈ ω(<var>g</var>)。</p>
+    </div>
+
+    <table>
+      <thead><tr><th>记号</th><th>含义</th><th>极限判据</th><th>正例</th><th>反例</th></tr></thead>
+      <tbody>
+        <tr><td><var>O</var>(<var>g</var>)</td><td>渐近上界</td><td>lim <var>f</var>/<var>g</var> &lt; ∞</td><td>3<var>n</var>+20 ∈ <var>O</var>(<var>n</var><sup>2</sup>)</td><td><var>n</var> log <var>n</var> ∉ <var>O</var>(<var>n</var>)</td></tr>
+        <tr><td>Ω(<var>g</var>)</td><td>渐近下界</td><td>lim <var>f</var>/<var>g</var> &gt; 0</td><td><var>n</var><sup>2</sup>−5<var>n</var> ∈ Ω(<var>n</var>)</td><td><var>n</var><sup>1.99</sup> ∉ Ω(<var>n</var><sup>2</sup>)</td></tr>
+        <tr><td>Θ(<var>g</var>)</td><td>紧确同阶</td><td>0 &lt; lim <var>f</var>/<var>g</var> &lt; ∞</td><td>2<sup><var>n</var>+1</sup> = 2·2<sup><var>n</var></sup> ∈ Θ(2<sup><var>n</var></sup>)</td><td>2<sup>2<var>n</var></sup> = 4<sup><var>n</var></sup> ∉ Θ(2<sup><var>n</var></sup>)</td></tr>
+        <tr><td><var>o</var>(<var>g</var>)</td><td>严格低阶</td><td>lim <var>f</var>/<var>g</var> = 0</td><td><var>n</var> log<sup>10</sup> <var>n</var> ∈ <var>o</var>(<var>n</var><sup>1.01</sup>)</td><td>2<var>n</var> ∉ <var>o</var>(<var>n</var>)</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：(1) 大 <var>O</var> 不等于“最坏情况”——它只是函数上界，最好、平均、最坏时间各自都可以有 <var>O</var> 或 Θ 刻画。(2) 指数里的常数因子不能丢：2<sup>2<var>n</var></sup> = 4<sup><var>n</var></sup> ∉ <var>O</var>(2<sup><var>n</var></sup>)。(3) 定义中的 <var>c</var> 必须与 <var>n</var> 无关。</p>
+    </div>
+  </section>
+
+  <section id="s2">
+    <h2>递推式与主定理</h2>
+    <p>分治算法的运行时间满足 <var>T</var>(<var>n</var>) = <var>a</var>·<var>T</var>(<var>n</var>/<var>b</var>) + <var>f</var>(<var>n</var>)（<var>a</var> ≥ 1, <var>b</var> &gt; 1）。展开这棵递归树，就能看出总工作量是集中在树根、每层均摊，还是爆发在底层叶子。</p>
+
+    <h3>递归树逐层展开</h3>
+    <p>设 <var>n</var> = <var>b</var><sup><var>h</var></sup>（树高 <var>h</var> = log<sub><var>b</var></sub> <var>n</var>）：第 <var>i</var> 层有 <var>a</var><sup><var>i</var></sup> 个规模 <var>n</var>/<var>b</var><sup><var>i</var></sup> 的子问题，本层局部代价 <var>a</var><sup><var>i</var></sup>·<var>f</var>(<var>n</var>/<var>b</var><sup><var>i</var></sup>)；最底层共 <var>a</var><sup>log<sub><var>b</var></sub> <var>n</var></sup> = <var>n</var><sup>log<sub><var>b</var></sub> <var>a</var></sup> 片叶子，每片 Θ(1)。逐层累加得到母公式：</p>
+    <div class="math"><var>T</var>(<var>n</var>) = Θ(<var>n</var><sup>log<sub><var>b</var></sub> <var>a</var></sup>) + ∑<sub><var>i</var>=0</sub><sup>log<sub><var>b</var></sub> <var>n</var> − 1</sup> <var>a</var><sup><var>i</var></sup>·<var>f</var>(<var>n</var>/<var>b</var><sup><var>i</var></sup>)</div>
+
+    <div class="box thm">
+      <p><strong>主定理（Master Theorem）</strong>：记临界幂函数 <var>n</var><sup>log<sub><var>b</var></sub> <var>a</var></sup>，比较 <var>f</var>(<var>n</var>) 与它的相对大小：</p>
+      <ol>
+        <li><strong>情形 1（叶子主导）</strong>：若存在常数 ε &gt; 0 使 <var>f</var>(<var>n</var>) = <var>O</var>(<var>n</var><sup>log<sub><var>b</var></sub> <var>a</var> − ε</sup>)，则层代价自顶向下几何递增，总和由叶子数决定：<var>T</var>(<var>n</var>) = Θ(<var>n</var><sup>log<sub><var>b</var></sub> <var>a</var></sup>)。</li>
+        <li><strong>情形 2（每层均衡）</strong>：若存在 <var>k</var> ≥ 0 使 <var>f</var>(<var>n</var>) = Θ(<var>n</var><sup>log<sub><var>b</var></sub> <var>a</var></sup> · log<sup><var>k</var></sup> <var>n</var>)，约 log <var>n</var> 层同量级累加多出 1 个对数幂：<var>T</var>(<var>n</var>) = Θ(<var>n</var><sup>log<sub><var>b</var></sub> <var>a</var></sup> · log<sup><var>k</var>+1</sup> <var>n</var>)。</li>
+        <li><strong>情形 3（树根主导）</strong>：若存在 ε &gt; 0 使 <var>f</var>(<var>n</var>) = Ω(<var>n</var><sup>log<sub><var>b</var></sub> <var>a</var> + ε</sup>) 且满足<strong>正则条件</strong> <var>a</var>·<var>f</var>(<var>n</var>/<var>b</var>) ≤ <var>c</var>·<var>f</var>(<var>n</var>)（常数 <var>c</var> &lt; 1），则层代价几何衰减，总和由树根决定：<var>T</var>(<var>n</var>) = Θ(<var>f</var>(<var>n</var>))。</li>
+      </ol>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 2（三种情形数值算例）</strong>　设边界 <var>T</var>(1) = 1：</p>
+      <ul>
+        <li><var>T</var><sub>1</sub>(<var>n</var>) = 4<var>T</var><sub>1</sub>(<var>n</var>/2) + <var>n</var>：临界幂 <var>n</var><sup>2</sup>，<var>f</var>(<var>n</var>) = <var>n</var> = <var>O</var>(<var>n</var><sup>2−1</sup>)，情形 1 得 Θ(<var>n</var><sup>2</sup>)。</li>
+        <li><var>T</var><sub>2</sub>(<var>n</var>) = 2<var>T</var><sub>2</sub>(<var>n</var>/2) + <var>n</var>：临界幂 <var>n</var>，<var>f</var>(<var>n</var>) = Θ(<var>n</var>·log<sup>0</sup> <var>n</var>)，情形 2 得 Θ(<var>n</var> log <var>n</var>)。</li>
+        <li><var>T</var><sub>3</sub>(<var>n</var>) = 2<var>T</var><sub>3</sub>(<var>n</var>/2) + <var>n</var><sup>3</sup>：临界幂 <var>n</var>，<var>f</var>(<var>n</var>) = <var>n</var><sup>3</sup>，且 2(<var>n</var>/2)<sup>3</sup> = <var>n</var><sup>3</sup>/4 ≤ (1/4)<var>n</var><sup>3</sup> 满足正则条件，情形 3 得 Θ(<var>n</var><sup>3</sup>)。</li>
+      </ul>
+      <table>
+        <thead><tr><th><var>n</var></th><th><var>T</var><sub>1</sub>(<var>n</var>)（Θ(<var>n</var><sup>2</sup>)）</th><th><var>T</var><sub>2</sub>(<var>n</var>)（Θ(<var>n</var> log <var>n</var>)）</th><th><var>T</var><sub>3</sub>(<var>n</var>)（Θ(<var>n</var><sup>3</sup>)）</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>1</td><td>1</td><td>1</td></tr>
+          <tr><td>4</td><td>28</td><td>12</td><td>84</td></tr>
+          <tr><td>16</td><td>496</td><td>80</td><td>5456</td></tr>
+          <tr><td>64</td><td>8128</td><td>448</td><td>349504</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：忽视“多项式级差距”</strong>。情形 1 和 3 要求差一个 <var>n</var><sup>ε</sup> 因子。例如 <var>T</var>(<var>n</var>) = 2<var>T</var>(<var>n</var>/2) + <var>n</var>/log <var>n</var> 仅差一个对数因子，不落入情形 1，直接展开递归树求和 ∑ <var>n</var>/(log <var>n</var> − <var>i</var>) 得 Θ(<var>n</var> log log <var>n</var>)。</p>
+    </div>
+  </section>
+
+  <section id="s3">
+    <h2>分治策略与线性时间选择</h2>
+    <p>分治的精髓是在“合并”或“划分”时顺手完成跨半区的交互，避免两两枚举的平方代价。</p>
+
+    <h3>归并排序统计逆序对</h3>
+    <div class="box def">
+      <p><strong>逆序对（Inversion）</strong>：满足 <var>i</var> &lt; <var>j</var> 且 <var>A</var>[<var>i</var>] &gt; <var>A</var>[<var>j</var>] 的下标对 (<var>i</var>, <var>j</var>)，衡量序列的无序程度。</p>
+    </div>
+    <p>将数组分为左半 <var>L</var> 和右半 <var>R</var> 并分别递归排序计数。核心观察：<strong><var>L</var> 与 <var>R</var> 各自内部重排不影响跨界逆序对数量</strong>。归并双指针 <var>i</var>, <var>j</var> 时，若出现 <var>L</var>[<var>i</var>] &gt; <var>R</var>[<var>j</var>]，因为 <var>L</var> 已升序，<var>L</var>[<var>i</var> .. |<var>L</var>| − 1] 全部严格大于 <var>R</var>[<var>j</var>]，一次累加 |<var>L</var>| − <var>i</var> 个逆序对。总复杂度由 <var>T</var>(<var>n</var>) = 2<var>T</var>(<var>n</var>/2) + Θ(<var>n</var>) 得 Θ(<var>n</var> log <var>n</var>)。</p>
+
+    <div class="box ex">
+      <p><strong>例 3（逆序对计数追踪）</strong>　对 [3, 1, 5, 2, 4]：左半 [3, 1] 内部得 1 个 (3,1) 并归为 [1, 3]；右半 [5, 2, 4] 内部合并 [5] 与 [2, 4] 得 2 个 (5,2), (5,4) 并归为 [2, 4, 5]；跨界合并 [1, 3] 与 [2, 4, 5] 时，2 &lt; 3 计入 |<var>L</var>| − <var>i</var> = 2 − 1 = 1 个 (3,2)。总计 1 + 2 + 1 = <strong>4</strong> 个。</p>
+    </div>
+
+    <h3>线性时间选择：随机快速选择与 BFPRT</h3>
+    <p>查找无序数组第 <var>k</var> 小元素无需完全排序，每次划分后只需向包含目标名次的一侧递归。</p>
+    <div class="box thm">
+      <p><strong>随机快速选择期望 <var>O</var>(<var>n</var>) 推导</strong>：称随机主元落在第 25%–75% 分位间为“好划分”（概率 1/2），它保证丢弃后剩余规模 ≤ 3<var>n</var>/4。几何分布说明期望只需 2 次划分即可遇上一次好划分，故期望耗时 <var>T</var>(<var>n</var>) ≤ 2<var>c</var><var>n</var> + <var>T</var>(3<var>n</var>/4) = 8<var>c</var><var>n</var> = <var>O</var>(<var>n</var>)。</p>
+      <p><strong>BFPRT 确定性最坏 <var>O</var>(<var>n</var>) 推导</strong>：每 5 个一组找组内中位数，再递归求这 ⌈<var>n</var>/5⌉ 个中位数的中位数 <var>x</var>。在所有完整 5 元组中，半数以上组的中位数 ≥ <var>x</var>，每组至少 3 个元素 ≥ <var>x</var>，故至少有 3<var>n</var>/10 − 6 个元素 ≥ <var>x</var>（同理 ≤ <var>x</var>），单侧递归至多留 7<var>n</var>/10 + 6 个元素：</p>
+      <div class="math"><var>T</var>(<var>n</var>) ≤ <var>T</var>(⌈<var>n</var>/5⌉) + <var>T</var>(<span class="frac"><span>7<var>n</var></span><span>10</span></span> + 6) + <var>c</var><var>n</var></div>
+      <p>两支规模系数和 1/5 + 7/10 = 9/10 &lt; 1，每层工作量按 0.9 几何衰减，代入 <var>T</var>(<var>m</var>) ≤ 20<var>c</var><var>m</var> 即可证最坏 <var>T</var>(<var>n</var>) = Θ(<var>n</var>)。</p>
+    </div>
+
+    <pre><code class="language-python">import random
+
+def randomized_select(arr, k):
+    a = arr[:]
+    lo, hi, comps = 0, len(a) - 1, 0
+    while lo &lt; hi:
+        p = random.randint(lo, hi)
+        pivot = a[p]
+        a[p], a[hi] = a[hi], a[p]
+        store = lo
+        for idx in range(lo, hi):
+            comps += 1
+            if a[idx] &lt; pivot:
+                a[store], a[idx] = a[idx], a[store]
+                store += 1
+        a[store], a[hi] = a[hi], a[store]
+        if store == k:
+            return a[store], comps
+        elif k &lt; store:
+            hi = store - 1
+        else:
+            lo = store + 1
+    return a[lo], comps
+
+def bfprt_select(arr, k):
+    if len(arr) &lt;= 5:
+        return sorted(arr)[k], len(arr) * (len(arr) - 1) // 2
+    comps = 0
+    groups = [arr[i:i + 5] for i in range(0, len(arr), 5)]
+    medians = []
+    for g in groups:
+        sg = sorted(g)
+        comps += len(g) * (len(g) - 1) // 2
+        medians.append(sg[len(g) // 2])
+    pivot, c_med = bfprt_select(medians, len(medians) // 2)
+    comps += c_med
+    lows, pivots, highs = [], [], []
+    for x in arr:
+        comps += 1
+        if x &lt; pivot: lows.append(x)
+        elif x &gt; pivot: highs.append(x)
+        else: pivots.append(x)
+    if k &lt; len(lows):
+        ans, c = bfprt_select(lows, k)
+        return ans, comps + c
+    if k &lt; len(lows) + len(pivots):
+        return pivot, comps
+    ans, c = bfprt_select(highs, k - len(lows) - len(pivots))
+    return ans, comps + c</code></pre>
+
+    <p>Python 3.14 实测随机数组中位数（<var>k</var> = <var>n</var>/2）结果如下：</p>
+    <table>
+      <thead><tr><th>规模 <var>n</var></th><th>随机 Quickselect（比较次数）</th><th>BFPRT（比较次数）</th><th>内置 <code>sorted()</code></th></tr></thead>
+      <tbody>
+        <tr><td>10,000</td><td>1.35 ms（2.16<var>n</var>）</td><td>4.59 ms（9.44<var>n</var>）</td><td>0.75 ms</td></tr>
+        <tr><td>50,000</td><td>14.44 ms（4.70<var>n</var>）</td><td>22.45 ms（9.76<var>n</var>）</td><td>4.81 ms</td></tr>
+        <tr><td>200,000</td><td>44.22 ms（3.23<var>n</var>）</td><td>91.40 ms（9.81<var>n</var>）</td><td>26.19 ms</td></tr>
+      </tbody>
+    </table>
+    <p>BFPRT 的比较次数稳定在 ~9.5<var>n</var>–9.8<var>n</var>（严格线性），但常数因子约是随机版的 2–3 倍；C 实现的 <code>sorted()</code> 在中等 <var>n</var> 上则凭极低底层常数更快。</p>
+
+    <div class="box warn">
+      <p><strong>常见误区：BFPRT 改成 3 人一组</strong>。3 元分组只能保证 <var>n</var>/3 在一侧，递推式变为 <var>T</var>(<var>n</var>/3) + <var>T</var>(2<var>n</var>/3) + <var>c</var><var>n</var>，因 1/3 + 2/3 = 1，树层代价不再衰减，退化为 Θ(<var>n</var> log <var>n</var>)。</p>
+    </div>
+  </section>
+
+  <section id="s4">
+    <h2>贪心与交换论证证明</h2>
+    <p>贪心法每步做局部最优且永不回溯。构造一个看似合理的贪心准则很容易，证明它对所有输入全局最优却只能依靠严谨证明。</p>
+
+    <div class="box def">
+      <p><strong>交换论证（Exchange Argument）</strong>：假设存在全局最优解 <var>O</var> ≠ 贪心解 <var>G</var>，找出二者<strong>首次分歧</strong>的位置，构造局部替换将 <var>O</var> 的选择换成 <var>G</var> 的选择得到 <var>O</var>′，证明 <var>O</var>′ 仍合法且目标值不劣于 <var>O</var>、公共前缀严格变长，归纳即得 |<var>G</var>| = |<var>O</var>|。</p>
+    </div>
+
+    <h3>区间调度（Interval Scheduling）</h3>
+    <div class="box thm">
+      <p><strong>最早结束时间优先（EDF）最优性证明</strong>：按结束时间 <var>f</var> 升序遍历，依次选出与当前已选最后一个不冲突的区间，得贪心解 <var>G</var> = {<var>g</var><sub>1</sub>, …, <var>g</var><sub><var>k</var></sub>}。任取最优解 <var>O</var> = {<var>o</var><sub>1</sub>, …, <var>o</var><sub><var>m</var></sub>}（按时间排序），设前 <var>r</var> − 1 步完全重合且 <var>g</var><sub><var>r</var></sub> ≠ <var>o</var><sub><var>r</var></sub>。</p>
+      <p>由 EDF 规则，<var>g</var><sub><var>r</var></sub> 是与 <var>g</var><sub><var>r</var>−1</sub>（= <var>o</var><sub><var>r</var>−1</sub>）兼容的所有区间中结束最早的，故 <var>f</var>(<var>g</var><sub><var>r</var></sub>) ≤ <var>f</var>(<var>o</var><sub><var>r</var></sub>) ≤ <var>s</var>(<var>o</var><sub><var>r</var>+1</sub>)。用 <var>g</var><sub><var>r</var></sub> 替换 <var>O</var> 中的 <var>o</var><sub><var>r</var></sub> 得 <var>O</var>′，既不与前序冲突也不与后续冲突，且规模仍为 <var>m</var>。有限次替换后 <var>O</var> 变为 <var>G</var> 的前缀，因 <var>O</var> 最优故 |<var>G</var>| = <var>m</var>。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 4（区间调度算例与反例）</strong>　输入区间：A[1,4), B[3,5), C[0,6), D[5,7), E[3,9), F[5,9), G[6,10), H[8,11)。</p>
+      <ul>
+        <li>EDF 依次选中：<strong>A[1,4)</strong>、<strong>D[5,7)</strong>、<strong>H[8,11)</strong>，共 <strong>3</strong> 个。</li>
+        <li><strong>反例排除“最早开始”</strong>：同上例中最早开始的是 C[0,6)，选它后只能再选 G[6,10)，仅得 2 个。</li>
+        <li><strong>反例排除“最短持续时间”</strong>：在 {[1,5), [4,7), [6,10)} 中，最短的 [4,7)（长 3）同时挡住左右两个长 4 的区间，只选出 1 个而非最优 2 个。</li>
+      </ul>
+    </div>
+
+    <h3>Huffman 最优前缀码</h3>
+    <p>为频次表构造前缀码树（字符全在叶子），最小化加权路径长度 WPL = ∑ <var>freq</var>(<var>c</var>)·<var>depth</var>(<var>c</var>)。Huffman 算法每步弹出最小堆中频次最低的两棵树合并为新树。交换论证思路：任取最优树 <var>T</var>，将最深层一对兄弟叶子替换为频次最小的两个字符 <var>x</var>, <var>y</var>，因低频换入深层，WPL 只减不增，故存在最优树以 (<var>x</var>, <var>y</var>) 为最深兄弟，问题规模安全归约 1。</p>
+
+    <div class="box ex">
+      <p><strong>例 5（手算 Huffman 编码树）</strong>　频次：A:5, B:9, C:12, D:13, E:16, F:45（总和 100）。</p>
+      <ol>
+        <li>合并 A(5)+B(9) → <var>N</var><sub>1</sub>(14)；</li>
+        <li>合并 C(12)+D(13) → <var>N</var><sub>2</sub>(25)；</li>
+        <li>合并 <var>N</var><sub>1</sub>(14)+E(16) → <var>N</var><sub>3</sub>(30)；</li>
+        <li>合并 <var>N</var><sub>2</sub>(25)+<var>N</var><sub>3</sub>(30) → <var>N</var><sub>4</sub>(55)；</li>
+        <li>合并 F(45)+<var>N</var><sub>4</sub>(55) → 根(100)（左支标 0，右支标 1）。</li>
+      </ol>
+      <p>编码结果：F=<code>0</code>, C=<code>100</code>, D=<code>101</code>, A=<code>1100</code>, B=<code>1101</code>, E=<code>111</code>；WPL = 45×1 + 12×3 + 13×3 + 5×4 + 9×4 + 16×3 = <strong>224</strong>（等长 3 位编码需 300）。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：将 EDF 直接套用于带权区间调度</strong>。若每个区间带收益权重（如 [0,3) 权 2、[2,5) 权 10、[4,7) 权 2），EDF 选头尾得 4 而错过中间的 10；带权区间调度必须用动态规划。</p>
+    </div>
+  </section>
+
+  <section id="s5">
+    <h2>动态规划与状态重构</h2>
+    <p>动态规划（DP）把具备<strong>重叠子问题</strong>与<strong>最优子结构</strong>的问题按无环拓扑序填表，每个子问题仅算一次。当不仅需要最优值，还需还原具体方案时，必须保留状态表或决策指针以支持回溯重构。</p>
+
+    <div class="box def">
+      <p><strong>DP 四步法</strong>：(1) 精确定义 <var>dp</var>[…] 的物理含义；(2) 写出依赖更小状态的转移方程；(3) 设定初始边界与无后效性遍历顺序；(4) 提取最优值并通过反向追踪还原决策序列。</p>
+    </div>
+
+    <h3>一、0/1 背包（含空间压缩与物品还原）</h3>
+    <p>设 <var>dp</var>[<var>i</var>][<var>c</var>] 为仅考虑前 <var>i</var> 件物品、容量 ≤ <var>c</var> 的最大价值，边界 <var>dp</var>[0][<var>c</var>] = 0：</p>
+    <div class="math"><var>dp</var>[<var>i</var>][<var>c</var>] = max( <var>dp</var>[<var>i</var>−1][<var>c</var>], &nbsp; <var>dp</var>[<var>i</var>−1][<var>c</var> − <var>w</var><sub><var>i</var></sub>] + <var>v</var><sub><var>i</var></sub> ) &nbsp; (<var>c</var> ≥ <var>w</var><sub><var>i</var></sub>)</div>
+    <p>若只需最大价值，可压成一维 <code>dp[c]</code>，但容量 <var>c</var> 必须<strong>从 <var>W</var> 倒序循环到 <var>w</var><sub><var>i</var></sub></strong>，防止本轮新值覆盖上一行的旧值 <var>dp</var>[<var>i</var>−1][<var>c</var>−<var>w</var><sub><var>i</var></sub>]。</p>
+
+    <div class="box ex">
+      <p><strong>例 6（0/1 背包填表与回溯）</strong>　物品 (w, v)：(2,3), (3,4), (4,5), (5,8)，容量 <var>W</var> = 8：</p>
+      <table>
+        <thead><tr><th>物品 \ <var>c</var></th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th><th>7</th><th>8</th></tr></thead>
+        <tbody>
+          <tr><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
+          <tr><td>1 (2,3)</td><td>0</td><td>0</td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td><td>3</td></tr>
+          <tr><td>2 (3,4)</td><td>0</td><td>0</td><td>3</td><td>4</td><td>4</td><td>7</td><td>7</td><td>7</td><td>7</td></tr>
+          <tr><td>3 (4,5)</td><td>0</td><td>0</td><td>3</td><td>4</td><td>5</td><td>7</td><td>8</td><td>9</td><td>9</td></tr>
+          <tr><td>4 (5,8)</td><td>0</td><td>0</td><td>3</td><td>4</td><td>5</td><td>8</td><td>8</td><td>11</td><td><strong>12</strong></td></tr>
+        </tbody>
+      </table>
+      <p>从 <var>dp</var>[4][8]=12 回溯：12 ≠ <var>dp</var>[3][8]=9 ⇒ 选物品 4，余容 3；<var>dp</var>[3][3]=<var>dp</var>[2][3]=4 ⇒ 跳过物品 3；4 ≠ <var>dp</var>[1][3]=3 ⇒ 选物品 2，余容 0。最终方案 {物品 2, 物品 4}，总价值 12。</p>
+    </div>
+
+    <h3>二、最长公共子序列（LCS）与编辑距离</h3>
+    <p><strong>LCS</strong>：设 <var>dp</var>[<var>i</var>][<var>j</var>] 为 <var>X</var>[0..<var>i</var>−1] 与 <var>Y</var>[0..<var>j</var>−1] 的 LCS 长度（边界 0）：</p>
+    <div class="math"><var>dp</var>[<var>i</var>][<var>j</var>] = <var>dp</var>[<var>i</var>−1][<var>j</var>−1]+1（若 <var>X</var>[<var>i</var>−1]=<var>Y</var>[<var>j</var>−1]）；否则 max(<var>dp</var>[<var>i</var>−1][<var>j</var>], <var>dp</var>[<var>i</var>][<var>j</var>−1])</div>
+    <p><strong>编辑距离</strong>：设 <var>dp</var>[<var>i</var>][<var>j</var>] 为将 <var>A</var>[0..<var>i</var>−1] 转为 <var>B</var>[0..<var>j</var>−1] 的最少操作数，边界 <var>dp</var>[<var>i</var>][0]=<var>i</var>, <var>dp</var>[0][<var>j</var>]=<var>j</var>：</p>
+    <div class="math"><var>dp</var>[<var>i</var>][<var>j</var>] = <var>dp</var>[<var>i</var>−1][<var>j</var>−1]（若相等）；否则 1 + min(<var>dp</var>[<var>i</var>−1][<var>j</var>], <var>dp</var>[<var>i</var>][<var>j</var>−1], <var>dp</var>[<var>i</var>−1][<var>j</var>−1])</div>
+
+    <pre><code class="language-python">def knapsack_01(weights, values, cap):
+    n = len(weights)
+    dp = [[0] * (cap + 1) for _ in range(n + 1)]
+    for i in range(1, n + 1):
+        w, v = weights[i - 1], values[i - 1]
+        for c in range(cap + 1):
+            dp[i][c] = dp[i - 1][c]
+            if c &gt;= w and dp[i - 1][c - w] + v &gt; dp[i][c]:
+                dp[i][c] = dp[i - 1][c - w] + v
+    chosen, c = [], cap
+    for i in range(n, 0, -1):
+        if dp[i][c] != dp[i - 1][c]:
+            chosen.append(i - 1)
+            c -= weights[i - 1]
+    chosen.reverse()
+    dp1d = [0] * (cap + 1)
+    for w, v in zip(weights, values):
+        for c in range(cap, w - 1, -1):
+            if dp1d[c - w] + v &gt; dp1d[c]:
+                dp1d[c] = dp1d[c - w] + v
+    return dp[n][cap], chosen, dp1d[cap]
+
+def lcs_with_reconstruct(x, y):
+    m, n = len(x), len(y)
+    dp = [[0] * (n + 1) for _ in range(m + 1)]
+    for i in range(1, m + 1):
+        for j in range(1, n + 1):
+            dp[i][j] = dp[i - 1][j - 1] + 1 if x[i - 1] == y[j - 1] else max(dp[i - 1][j], dp[i][j - 1])
+    res, i, j = [], m, n
+    while i &gt; 0 and j &gt; 0:
+        if x[i - 1] == y[j - 1]:
+            res.append(x[i - 1]); i -= 1; j -= 1
+        elif dp[i - 1][j] &gt;= dp[i][j - 1]:
+            i -= 1
+        else:
+            j -= 1
+    return dp[m][n], "".join(reversed(res))
+
+def edit_distance_with_ops(a, b):
+    m, n = len(a), len(b)
+    dp = [[0] * (n + 1) for _ in range(m + 1)]
+    for i in range(m + 1): dp[i][0] = i
+    for j in range(n + 1): dp[0][j] = j
+    for i in range(1, m + 1):
+        for j in range(1, n + 1):
+            dp[i][j] = dp[i - 1][j - 1] if a[i - 1] == b[j - 1] else 1 + min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1])
+    ops, i, j = [], m, n
+    while i &gt; 0 or j &gt; 0:
+        if i &gt; 0 and j &gt; 0 and a[i - 1] == b[j - 1] and dp[i][j] == dp[i - 1][j - 1]:
+            ops.append(f"KEEP {a[i - 1]}"); i -= 1; j -= 1
+        elif i &gt; 0 and j &gt; 0 and dp[i][j] == dp[i - 1][j - 1] + 1:
+            ops.append(f"REPLACE {a[i - 1]}-&gt;{b[j - 1]}"); i -= 1; j -= 1
+        elif i &gt; 0 and dp[i][j] == dp[i - 1][j] + 1:
+            ops.append(f"DELETE {a[i - 1]}"); i -= 1
+        else:
+            ops.append(f"INSERT {b[j - 1]}"); j -= 1
+    ops.reverse()
+    return dp[m][n], ops
+
+if __name__ == "__main__":
+    print(knapsack_01([2, 3, 4, 5], [3, 4, 5, 8], 8))
+    print(lcs_with_reconstruct("ABCBDAB", "BDCABA"))
+    print(edit_distance_with_ops("kitten", "sitting"))</code></pre>
+    <p>实测输出：背包 <code>(12, [1, 3], 12)</code>；LCS <code>(4, 'BCBA')</code>；编辑距离 <code>(3, ['REPLACE k-&gt;s', 'KEEP i', 'KEEP t', 'KEEP t', 'REPLACE e-&gt;i', 'KEEP n', 'INSERT g'])</code>。</p>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：(1) 一维 0/1 背包写成正序循环会暗中变成无限取用的完全背包。(2) Θ(<var>n</var><var>W</var>) 只是<strong>伪多项式时间</strong>，关于 <var>W</var> 的二进制位数仍是指数级。</p>
+    </div>
+  </section>
+
+  <section id="s6">
+    <h2>图算法：最短路与最小生成树</h2>
+    <p>Dijkstra 与 Kruskal 都是图上的贪心算法，但成立根基截然不同：前者高度依赖边权非负，后者靠割性质对任意实数边权均成立。</p>
+
+    <h3>Dijkstra 正确性归纳证明与负权反例</h3>
+    <p>Dijkstra 维护已锁定集合 <var>S</var>，每轮从 <var>V</var> \ <var>S</var> 弹出 <var>d</var>[<var>u</var>] 最小者入集并松弛出边，二叉堆实现复杂度 Θ((<var>V</var>+<var>E</var>) log <var>V</var>)。</p>
+
+    <div class="box thm">
+      <p><strong>定理（Dijkstra 正确性）</strong>：若所有边权 <var>w</var> ≥ 0，则每当顶点 <var>u</var> 加入 <var>S</var> 时必有 <var>d</var>[<var>u</var>] = δ(<var>s</var>, <var>u</var>)。</p>
+      <p><strong>反证思路</strong>：设 <var>u</var> 是第一个入集时出错（<var>d</var>[<var>u</var>] &gt; δ(<var>s</var>, <var>u</var>)）的顶点。沿 <var>s</var> 到 <var>u</var> 的真最短路径 <var>P</var> 首次离开 <var>S</var> 的边记为 (<var>x</var>, <var>y</var>)，其中 <var>x</var> ∈ <var>S</var>, <var>y</var> ∉ <var>S</var>。<var>x</var> 先于 <var>u</var> 入集故 <var>d</var>[<var>x</var>] = δ(<var>s</var>, <var>x</var>)，松弛 (<var>x</var>, <var>y</var>) 后已有 <var>d</var>[<var>y</var>] = δ(<var>s</var>, <var>y</var>)。由<strong>边权非负</strong>，<var>P</var> 上 <var>y</var> 到 <var>u</var> 段权值和 ≥ 0，故 <var>d</var>[<var>y</var>] = δ(<var>s</var>, <var>y</var>) ≤ δ(<var>s</var>, <var>u</var>) &lt; <var>d</var>[<var>u</var>]——这与优先队列在 <var>V</var> \ <var>S</var> 中选了 <var>u</var> 而非更小的 <var>y</var> 矛盾！</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 7（Dijkstra 演算与负权反例）</strong></p>
+      <ul>
+        <li><strong>正权图</strong>：S→A(4), S→B(2), B→A(1), B→C(5), A→C(3), A→D(1), D→C(1), D→E(4), C→E(2)。出队锁定顺序：<strong>S(0) → B(2) → A(3) → D(4) → C(5) → E(7)</strong>。</li>
+        <li><strong>负权反例</strong>：S→A(5), S→B(2), A→B(−4), B→T(3)。算法先弹出并锁定 B(2)，松弛出 T(5)，随后 T(5)、A(5) 陆续出队；即使 A(5) 尝试松弛 B 为 5−4=1，B 与 T 已锁定，最终错误输出 <strong><var>d</var>[B]=2, <var>d</var>[T]=5</strong>（真实最短路 S→A→B→T 为 <var>d</var>[B]=1, <var>d</var>[T]=4）。</li>
+      </ul>
+    </div>
+
+    <h3>最小生成树：割性质与 Kruskal</h3>
+    <div class="box def">
+      <p><strong>割与轻边</strong>：连通无向图顶点二划分 (<var>S</var>, <var>V</var> \ <var>S</var>) 称为一个割；跨割的边中权值最小者称<strong>轻边</strong>。</p>
+    </div>
+    <div class="box thm">
+      <p><strong>割性质（Cut Property）</strong>：若边集 <var>A</var> 属于某 MST <var>T</var>，割 (<var>S</var>, <var>V</var> \ <var>S</var>) 不含 <var>A</var> 中边，且 (<var>u</var>, <var>v</var>) 是跨割轻边，则 <var>A</var> ∪ {(<var>u</var>, <var>v</var>)} 仍可扩充为 MST。</p>
+      <p><strong>交换论证</strong>：若 (<var>u</var>, <var>v</var>) ∉ <var>T</var>，将其加入 <var>T</var> 形成唯一环，环上必有另一条跨同一割的边 (<var>x</var>, <var>y</var>) ∈ <var>T</var> \ <var>A</var>。因 <var>w</var>(<var>u</var>, <var>v</var>) ≤ <var>w</var>(<var>x</var>, <var>y</var>)，用 (<var>u</var>, <var>v</var>) 替换 (<var>x</var>, <var>y</var>) 得生成树 <var>T</var>′ 权值不增且仍为 MST。</p>
+    </div>
+
+    <p>Kruskal 按边权升序用带<strong>路径压缩</strong>与<strong>按秩合并</strong>的并查集连接不同连通块，每次选出的必是当前连通块割的轻边，复杂度 Θ(<var>E</var> log <var>V</var>)。</p>
+    <pre><code class="language-python">class UnionFind:
+    def __init__(self, nodes):
+        self.parent = {u: u for u in nodes}
+        self.rank = {u: 0 for u in nodes}
+
+    def find(self, x):
+        if self.parent[x] != x:
+            self.parent[x] = self.find(self.parent[x])  # 路径压缩
+        return self.parent[x]
+
+    def union(self, x, y):
+        rx, ry = self.find(x), self.find(y)
+        if rx == ry:
+            return False
+        if self.rank[rx] &lt; self.rank[ry]:
+            rx, ry = ry, rx
+        self.parent[ry] = rx
+        if self.rank[rx] == self.rank[ry]:
+            self.rank[rx] += 1
+        return True
+
+def kruskal(nodes, edges):
+    uf = UnionFind(nodes)
+    mst, total = [], 0
+    for w, u, v in sorted(edges):
+        if uf.union(u, v):
+            mst.append((u, v, w))
+            total += w
+    return total, mst
+
+if __name__ == "__main__":
+    nodes = ["A", "B", "C", "D", "E", "F"]
+    edges = [(1,"B","C"),(2,"A","C"),(2,"D","E"),(3,"E","F"),(4,"A","B"),(5,"B","D"),(6,"D","F"),(8,"C","D"),(10,"C","E")]
+    print(kruskal(nodes, edges))  # (13, [('B','C',1), ('A','C',2), ('D','E',2), ('E','F',3), ('B','D',5)])</code></pre>
+
+    <div class="box warn">
+      <p><strong>常见误区：混淆最短路径树与最小生成树</strong>。三角形 A–B(5), A–C(5), B–C(2) 中，A 出发的最短路径树取 (A,B), (A,C) 总权 10；而 MST 取 (A,B), (B,C) 总权 7。</p>
+    </div>
+  </section>
+
+  <section id="s7">
+    <h2>摊还分析</h2>
+    <p>动态数组倍增扩容时，单次最坏代价高达 Θ(<var>n</var>)，但不可能每次都扩容。摊还分析在<strong>最坏任意操作序列</strong>上把偶发高代价平摊到平时的廉价操作上，不依赖任何随机假设。</p>
+
+    <div class="box def">
+      <p><strong>摊还代价</strong>：若对任意合法 <var>n</var> 步序列均满足真实总代价不超过摊还总代价 ∑<sub><var>i</var>=1</sub><sup><var>n</var></sup> <var>c</var><sub><var>i</var></sub> ≤ ∑<sub><var>i</var>=1</sub><sup><var>n</var></sup> <var>c</var>̂<sub><var>i</var></sub>，则 <var>c</var>̂<sub><var>i</var></sub> 为合法摊还代价上界。</p>
+    </div>
+
+    <h3>动态倍增数组的三种证法对照</h3>
+    <p>初始 <var>cap</var> = 1, <var>size</var> = 0。每次插入：<var>size</var> &lt; <var>cap</var> 时代价 <var>c</var><sub><var>i</var></sub> = 1；满时翻倍搬迁代价 <var>c</var><sub><var>i</var></sub> = <var>size</var> + 1。</p>
+    <div class="box thm">
+      <p><strong>定理：动态倍增数组单次插入摊还代价 ≤ 3 = <var>O</var>(1)</strong>。</p>
+      <ol>
+        <li><strong>聚合分析（全局求和再除 <var>n</var>）</strong>：<var>n</var> 次写入共花 <var>n</var>，搬迁仅在 <var>i</var> − 1 为 2 的幂时发生，总代价 <var>n</var> + ∑<sub><var>j</var>=0</sub><sup>⌊log<sub>2</sub>(<var>n</var>−1)⌋</sup> 2<sup><var>j</var></sup> &lt; <var>n</var> + 2(<var>n</var> − 1) &lt; 3<var>n</var>，平均 &lt; 3。</li>
+        <li><strong>会计记账法（预存信用）</strong>：每次插入收费 <var>c</var>̂ = 3：1 元立即用于写入，余 2 元存入该新元素身上。刚翻倍到容量 2<var>m</var> 时，前 <var>m</var> 个旧元素存款归零，随后新进的第 <var>m</var>+1..2<var>m</var> 个元素各存 2 元，下次满载搬迁全部 2<var>m</var> 个元素时正好有 2<var>m</var> 元可用，永不透支。</li>
+        <li><strong>势能函数法（状态蓄水池）</strong>：定义 Φ(<var>D</var><sub><var>i</var></sub>) = 2·<var>size</var><sub><var>i</var></sub> − <var>cap</var><sub><var>i</var></sub>（Φ<sub>0</sub> = 0，因 <var>i</var> ≥ 1 时 <var>size</var> ≥ <var>cap</var>/2 故 Φ ≥ 0）。摊还代价 <var>c</var>̂<sub><var>i</var></sub> = <var>c</var><sub><var>i</var></sub> + Φ<sub><var>i</var></sub> − Φ<sub><var>i</var>−1</sub>：
+          <ul>
+            <li>未扩容：<var>c</var><sub><var>i</var></sub> = 1，ΔΦ = 2 ⇒ <var>c</var>̂<sub><var>i</var></sub> = 3。</li>
+            <li>触发扩容（满容 <var>m</var> → 2<var>m</var>）：<var>c</var><sub><var>i</var></sub> = <var>m</var> + 1，Φ<sub><var>i</var>−1</sub> = <var>m</var>，Φ<sub><var>i</var></sub> = 2(<var>m</var>+1) − 2<var>m</var> = 2，故 ΔΦ = 2 − <var>m</var>，<var>c</var>̂<sub><var>i</var></sub> = (<var>m</var> + 1) + (2 − <var>m</var>) = <strong>3</strong>。</li>
+          </ul>
+        </li>
+      </ol>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 8（前 17 次插入数值验证）</strong></p>
+      <table>
+        <thead><tr><th>操作 <var>i</var></th><th>容量 <var>cap</var></th><th>真实 <var>c</var><sub><var>i</var></sub></th><th>累计 ∑<var>c</var><sub><var>i</var></sub></th><th>势能 Φ = 2<var>i</var> − <var>cap</var></th><th>上界 3<var>i</var></th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td><td>3</td></tr>
+          <tr><td>2</td><td>2</td><td>2</td><td>3</td><td>2</td><td>6</td></tr>
+          <tr><td>3</td><td>4</td><td>3</td><td>6</td><td>2</td><td>9</td></tr>
+          <tr><td>4</td><td>4</td><td>1</td><td>7</td><td>4</td><td>12</td></tr>
+          <tr><td>5</td><td>8</td><td>5</td><td>12</td><td>2</td><td>15</td></tr>
+          <tr><td>9</td><td>16</td><td>9</td><td>24</td><td>2</td><td>27</td></tr>
+          <tr><td>16</td><td>16</td><td>1</td><td>31</td><td>16</td><td>48</td></tr>
+          <tr><td>17</td><td>32</td><td>17</td><td>48</td><td>2</td><td>51</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：固定步长扩容</strong>。若每次只增加固定槽位 <var>k</var>，插入 <var>n</var> 次的搬迁总代价 ∑ <var>j</var><var>k</var> = Θ(<var>n</var><sup>2</sup>/<var>k</var>)，摊还退化为 Θ(<var>n</var>)；必须按几何倍数扩张才能摊还 <var>O</var>(1)。</p>
+    </div>
+  </section>
+
+  <section id="s8">
+    <h2>计算复杂性、P vs NP 与近似算法</h2>
+    <p>有些问题半个世纪以来无人找到多项式算法。计算复杂性理论通过“多项式归约”把这些问题串成一张等价困难网络。</p>
+
+    <div class="box def">
+      <p><strong>核心复杂性类（以输入比特长 <var>n</var> 的判定问题为准）</strong>：</p>
+      <ul>
+        <li><strong>P</strong>：可在多项式时间 <var>O</var>(<var>n</var><sup><var>c</var></sup>) 内直接<strong>求解</strong> Yes/No 的问题。</li>
+        <li><strong>NP</strong>：存在多项式时间<strong>验证器</strong> <var>V</var>(<var>x</var>, <var>y</var>)，使 Yes 实例必有可快速验证的多项式长度证据 <var>y</var>，No 实例对任意 <var>y</var> 均被拒绝。</li>
+        <li><strong>多项式归约 <var>A</var> ≤<sub><var>p</var></sub> <var>B</var></strong>：存在多项式时间映射 <var>f</var> 使 <var>x</var> ∈ <var>A</var> ⇔ <var>f</var>(<var>x</var>) ∈ <var>B</var>，即 <var>A</var> 不比 <var>B</var> 难。</li>
+        <li><strong>NP-完全（NPC）</strong>：<var>L</var> ∈ NP 且 ∀ <var>A</var> ∈ NP 有 <var>A</var> ≤<sub><var>p</var></sub> <var>L</var>。Cook–Levin 定理确立了 SAT 与 3-SAT 为首批 NPC 问题。</li>
+      </ul>
+    </div>
+
+    <div class="box thm">
+      <p><strong>3-SAT ≤<sub><var>p</var></sub> 独立集（Independent Set）归约直观</strong>：对含 <var>m</var> 条子句的 3-SAT 公式，为每条子句建一个 <strong>3 顶点三角形</strong>（分别代表该子句 3 个文字），再把所有“互为正反文字”的顶点（<var>x</var><sub><var>j</var></sub> 与 ¬<var>x</var><sub><var>j</var></sub>）连上冲突边，询问是否存在大小 <var>k</var> = <var>m</var> 的独立集。</p>
+      <p><strong>等价性</strong>：若公式可满足，从每个子句选 1 个真文字顶点，无正反冲突边，得大小 <var>m</var> 独立集；反之，大小 <var>m</var> 的独立集因每个三角形至多出 1 点，必然每子句恰出 1 点，且无冲突边保证赋值一致，从而满足整个公式。</p>
+    </div>
+
+    <h3>近似算法：顶点覆盖的 2-近似</h3>
+    <p>在 P ≠ NP 假设下，NP-难优化问题难以多项式精确求解，转而追求保证比例的 α-近似解（最小化问题：<var>C</var> ≤ α·OPT）。</p>
+    <div class="box thm">
+      <p><strong>Approx-Vertex-Cover 算法与 2-近似证明</strong>：只要余图边集 <var>E</var>′ 非空，任取一条边 (<var>u</var>, <var>v</var>) ∈ <var>E</var>′，将<strong>两端点 <var>u</var>, <var>v</var> 同时加入覆盖集 <var>C</var></strong>，并删除所有与 <var>u</var> 或 <var>v</var> 相邻的边。</p>
+      <p><strong>比例证明</strong>：设算法挑出的边集为 <var>A</var>。每次删光邻边保证了 <var>A</var> 中任意两条边<strong>没有公共端点</strong>（即极大匹配）。任何真实最优解 <var>C</var><sup>*</sup> 为了覆盖 <var>A</var> 中互不相交的 |<var>A</var>| 条边，至少需在每条边上取走 1 个不重复端点，故有下界 |<var>C</var><sup>*</sup>| ≥ |<var>A</var>|。而算法输出 |<var>C</var>| = 2·|<var>A</var>| ≤ 2·|<var>C</var><sup>*</sup>| = 2·OPT。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 9（2-近似手算实例）</strong>　图含边 {(A,B), (A,C), (B,D), (C,D), (D,E), (E,F)}。若算法先后挑中不共端点的三条边 (A,B), (C,D), (E,F)，则输出全部 6 个点 {A,B,C,D,E,F}；而最优覆盖只需 {B,C,E} 共 3 个点，比例 6/3 = 2 正卡在上界上。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：(1) NP 不是“非多项式”，而是“非确定性多项式”（可快速验证），故 P ⊆ NP。(2) 证明 <var>X</var> 为 NP-难时方向必须是 <strong>已知 NPC ≤<sub><var>p</var></sub> <var>X</var></strong>，写反则无效。(3) 顶点覆盖若按“最大度数贪心”挑点，存在二分图反例使近似比恶化到 Ω(log <var>n</var>)。</p>
+    </div>
+  </section>
+
+  <section id="exercises">
+    <h2>习题与解答</h2>
+    <div class="exercises"><ol>
+      <li><strong>[基础 · 渐近比较]</strong> 将以下函数按增长阶从慢到快排列：<var>n</var><sup>1.5</sup>, 2<sup>log<sub>2</sub> <var>n</var></sup>, (<var>n</var>+1)!, <var>n</var> log <var>n</var>, 2<sup><var>n</var></sup>, 4<sup><var>n</var></sup>。
+        <details class="sol"><summary>查看解答</summary><p>化简 2<sup>log<sub>2</sub> <var>n</var></sup> = <var>n</var>，4<sup><var>n</var></sup> = 2<sup>2<var>n</var></sup>。严格升序为：2<sup>log<sub>2</sub> <var>n</var></sup> &lt; <var>n</var> log <var>n</var> &lt; <var>n</var><sup>1.5</sup> &lt; 2<sup><var>n</var></sup> &lt; 4<sup><var>n</var></sup> &lt; (<var>n</var>+1)!。</p></details></li>
+
+      <li><strong>[基础 · 循环不变式]</strong> 对选择排序（第 <var>i</var> 轮在 <var>A</var>[<var>i</var>..<var>n</var>−1] 找最小值与 <var>A</var>[<var>i</var>] 交换）写出循环不变式并完成三步证明。
+        <details class="sol"><summary>查看解答</summary><p><strong>不变式</strong>：第 <var>i</var> 轮开始前，<var>A</var>[0..<var>i</var>−1] 有序且其所有元素 ≤ <var>A</var>[<var>i</var>..<var>n</var>−1] 中任意元素。<strong>初始化</strong>：<var>i</var>=0 前段为空，天然成立。<strong>保持</strong>：把后段最小值换到位置 <var>i</var>，它 ≥ 前段且 ≤ 剩余后段，故 <var>A</var>[0..<var>i</var>] 保持成立。<strong>终止</strong>：<var>i</var>=<var>n</var>−1 时停止，<var>A</var>[0..<var>n</var>−2] 有序且均 ≤ <var>A</var>[<var>n</var>−1]，全数组有序。</p></details></li>
+
+      <li><strong>[基础 · 递推式]</strong> 求解：(a) <var>T</var>(<var>n</var>) = 3<var>T</var>(<var>n</var>/2) + <var>n</var> log <var>n</var>；(b) <var>T</var>(<var>n</var>) = 4<var>T</var>(<var>n</var>/2) + <var>n</var><sup>2</sup> log <var>n</var>；(c) <var>T</var>(<var>n</var>) = <var>T</var>(<var>n</var>/2) + <var>T</var>(<var>n</var>/4) + <var>n</var>。
+        <details class="sol"><summary>查看解答</summary><p>(a) log<sub>2</sub> 3 ≈ 1.585，<var>n</var> log <var>n</var> = <var>O</var>(<var>n</var><sup>1.5</sup>)，情形 1 得 Θ(<var>n</var><sup>log<sub>2</sub> 3</sup>)。(b) 临界幂 <var>n</var><sup>2</sup>，情形 2（<var>k</var>=1）得 Θ(<var>n</var><sup>2</sup> log<sup>2</sup> <var>n</var>)。(c) 递归树每层和为 (3/4)<sup><var>i</var></sup><var>n</var>，几何级数收敛于 4<var>n</var>，代入归纳可证 Θ(<var>n</var>)。</p></details></li>
+
+      <li><strong>[进阶 · 分治]</strong> 给定包含 <var>n</var> 个<strong>互异</strong>整数的升序数组 <var>A</var>[0..<var>n</var>−1]，设计 <var>O</var>(log <var>n</var>) 算法判定是否存在 <var>A</var>[<var>i</var>] = <var>i</var>。
+        <details class="sol"><summary>查看解答</summary><p>定义 <var>g</var>(<var>i</var>) = <var>A</var>[<var>i</var>] − <var>i</var>。因整数严格递增，有 <var>A</var>[<var>i</var>+1] − <var>A</var>[<var>i</var>] ≥ 1，从而 <var>g</var>(<var>i</var>+1) ≥ <var>g</var>(<var>i</var>)，即 <var>g</var> 单调非降！只需对 <var>g</var>(<var>mid</var>) = 0 做二分查找：若 <var>g</var>(<var>mid</var>) &gt; 0 舍弃右半，&lt; 0 舍弃左半，耗时 <var>O</var>(log <var>n</var>)。</p></details></li>
+
+      <li><strong>[进阶 · 贪心交换论证]</strong> 用最少个数的单位长度闭区间 [a, a+1] 覆盖直线上 <var>n</var> 个点 <var>x</var><sub>1</sub> ≤ … ≤ <var>x</var><sub><var>n</var></sub>，提出贪心策略并证明最优。
+        <details class="sol"><summary>查看解答</summary><p><strong>策略</strong>：从左到右找最左未覆盖点 <var>x</var>，放 [<var>x</var>, <var>x</var>+1]，跳过被覆盖点。<strong>交换论证</strong>：设最优解 <var>O</var> 与贪心解 <var>G</var> 在前 <var>r</var>−1 步相同，第 <var>r</var> 个待覆盖最左点为 <var>x</var>。<var>O</var> 的第 <var>r</var> 个区间 [<var>a</var>, <var>a</var>+1] 必须覆盖 <var>x</var> 故 <var>a</var> ≤ <var>x</var>，把该区间右移替换为 [<var>x</var>, <var>x</var>+1] 依然覆盖 <var>x</var> 且右端点更大，仍合法且总数不变。归纳即证最优。</p></details></li>
+
+      <li><strong>[进阶 · 动态规划与重构]</strong> 写出矩阵链乘 <var>A</var><sub>1</sub>…<var>A</var><sub><var>n</var></sub>（<var>A</var><sub><var>i</var></sub> 维数 <var>p</var><sub><var>i</var>−1</sub>×<var>p</var><sub><var>i</var></sub>）最少标量乘法的 DP 状态、方程、填表顺序与括号重构方式。
+        <details class="sol"><summary>查看解答</summary><p>设 <var>dp</var>[<var>i</var>][<var>j</var>] 为乘积 <var>A</var><sub><var>i</var></sub>…<var>A</var><sub><var>j</var></sub> 最少乘法数，边界 <var>dp</var>[<var>i</var>][<var>i</var>]=0。转移：<var>dp</var>[<var>i</var>][<var>j</var>] = min<sub><var>i</var>≤<var>k</var>&lt;<var>j</var></sub> (<var>dp</var>[<var>i</var>][<var>k</var>] + <var>dp</var>[<var>k</var>+1][<var>j</var>] + <var>p</var><sub><var>i</var>−1</sub><var>p</var><sub><var>k</var></sub><var>p</var><sub><var>j</var></sub>)，记最优断点 <var>split</var>[<var>i</var>][<var>j</var>] = <var>k</var>。按区间长度 2..<var>n</var> 填表，时间 Θ(<var>n</var><sup>3</sup>)；递归按 <var>split</var>[<var>i</var>][<var>j</var>] 分裂加括号即可重构。</p></details></li>
+
+      <li><strong>[进阶 · 图论唯一性]</strong> 证明：若连通无向图所有边权两两互异，则最小生成树唯一。
+        <details class="sol"><summary>查看解答</summary><p>反证：设存在两棵不同 MST <var>T</var><sub>1</sub> ≠ <var>T</var><sub>2</sub>，取对称差 (<var>T</var><sub>1</sub>\<var>T</var><sub>2</sub>) ∪ (<var>T</var><sub>2</sub>\<var>T</var><sub>1</sub>) 中权值最小边 <var>e</var>，不妨设 <var>e</var> ∈ <var>T</var><sub>1</sub>\<var>T</var><sub>2</sub>。将 <var>e</var> 加入 <var>T</var><sub>2</sub> 形成环 <var>C</var>，<var>C</var> 中必有另一边 <var>e</var>′ ∈ <var>T</var><sub>2</sub>\<var>T</var><sub>1</sub>，由边权互异及 <var>e</var> 的最小性知 <var>w</var>(<var>e</var>) &lt; <var>w</var>(<var>e</var>′)。用 <var>e</var> 替换 <var>e</var>′ 得总权更小的生成树，矛盾。</p></details></li>
+
+      <li><strong>[挑战 · 摊还分析]</strong> 用两个栈 <var>S</var><sub>in</sub>, <var>S</var><sub>out</sub> 实现队列（<code>enqueue</code> 压入 <var>S</var><sub>in</sub>；<code>dequeue</code> 当 <var>S</var><sub>out</sub> 空时把 <var>S</var><sub>in</sub> 全倒入 <var>S</var><sub>out</sub> 再弹出），用势能法证明每次操作摊还 <var>O</var>(1)。
+        <details class="sol"><summary>查看解答</summary><p>定义势能 Φ = 2·|<var>S</var><sub>in</sub>| ≥ 0。基本压栈/弹栈代价为 1：(1) <code>enqueue</code>：真实代价 1，ΔΦ = +2 ⇒ 摊还 3；(2) <code>dequeue</code>（<var>S</var><sub>out</sub> 非空）：真实 1，ΔΦ = 0 ⇒ 摊还 1；(3) <code>dequeue</code>（<var>S</var><sub>out</sub> 空且 |<var>S</var><sub>in</sub>|=<var>k</var>）：倒腾 <var>k</var> 个元素再弹出共 2<var>k</var>+1，ΔΦ = −2<var>k</var> ⇒ 摊还 (2<var>k</var>+1)−2<var>k</var> = 1。全部操作摊还 ≤ 3。</p></details></li>
+
+      <li><strong>[挑战 · 复杂性与近似]</strong> 负载均衡（Makespan Scheduling）：<var>n</var> 个任务（耗时 <var>t</var><sub><var>j</var></sub>）分配给 <var>m</var> 台同构机器以最小化最晚完工时刻。证明“依次派给当前负载最小机器”的贪心法是 2-近似算法。
+        <details class="sol"><summary>查看解答</summary><p>建立两个下界：OPT ≥ max<sub><var>j</var></sub> <var>t</var><sub><var>j</var></sub>，且 OPT ≥ (1/<var>m</var>)∑ <var>t</var><sub><var>j</var></sub>。设最终最晚完工时刻 <var>T</var> 由机器 <var>i</var> 达到，其最后接到的任务为 <var>j</var>。派发 <var>j</var> 之前 <var>i</var> 的负载为 <var>L</var> = <var>T</var> − <var>t</var><sub><var>j</var></sub>；因当时 <var>i</var> 负载最小，故此刻所有 <var>m</var> 台机器负载均 ≥ <var>L</var>，从而 <var>m</var>·<var>L</var> ≤ ∑<sub><var>k</var>≠<var>j</var></sub> <var>t</var><sub><var>k</var></sub> ≤ ∑ <var>t</var><sub><var>k</var></sub>，得 <var>L</var> ≤ OPT。故 <var>T</var> = <var>L</var> + <var>t</var><sub><var>j</var></sub> ≤ OPT + OPT = 2·OPT。</p></details></li>
+    </ol></div>
+  </section>
+
+  <section id="reading">
+    <h2>延伸阅读</h2>
+    <ul class="reading-list">
+      <li><a href="https://ocw.mit.edu/courses/6-046j-design-and-analysis-of-algorithms-spring-2015/">MIT OCW 6.046J: Design and Analysis of Algorithms · 麻省理工高阶算法公开课</a></li>
+      <li><a href="https://jeffe.cs.illinois.edu/teaching/algorithms/">Jeff Erickson: Algorithms · 开源算法教材，含极具启发性的递归、DP 与归约证明</a></li>
+      <li><a href="https://www.cs.cmu.edu/~15451/">CMU 15-451/651: Algorithm Design and Analysis · 卡内基梅隆经典算法课程讲义</a></li>
+      <li><a href="https://dsa.cs.tsinghua.edu.cn/~deng/ds/dsacpp/">邓俊辉《数据结构（C++语言版）》· 清华大学公开课，含均摊分析与图算法中文精讲</a></li>
+    </ul>
+  </section>
+
+  <div class="summary-card"><h2>本讲要点</h2><ul>
+    <li>循环不变式按“初始化、保持、终止”三步证明正确性；<var>O</var>/Ω/Θ 分别刻画上界、下界与紧确同阶。</li>
+    <li>主定理比较叶子数 <var>n</var><sup>log<sub><var>b</var></sub> <var>a</var></sup> 与根代价 <var>f</var>(<var>n</var>)；非多项式差距落入间隙，需退回递归树。</li>
+    <li>归并计数把跨界逆序对合入合并阶段；线性选择靠随机好划分或 BFPRT 5 元分组保证 <var>O</var>(<var>n</var>)。</li>
+    <li>贪心靠交换论证证明；Dijkstra 依赖非负权，MST 依靠割性质，动态规划靠填表与逆向回溯重构。</li>
+    <li>摊还分析从聚合、记账、势能三角度统一刻画最坏序列均摊代价；NP-难靠归约证明，不可解优化靠下界锁定近似比。</li>
+  </ul></div>
+  <div class="pager"><a href="/notes/">← 全部讲义</a><a href="/core/#course-algo2">在学习路线中查看这门课 →</a></div>
+</main>
+<footer>拾光 · 计算机科学学习资料</footer>
+</body>
+</html>

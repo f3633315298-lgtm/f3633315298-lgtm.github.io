@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="zh-CN" data-sky="article">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>登神之路 · 从零到研究者的完整修炼图 · 拾光</title>
+<meta name="description" content="综合 MIT、CMU、Stanford、Harvard、Berkeley、Caltech、Princeton 与清华、北大、浙大、上交、南大等校培养方案，列出每一重天值得修的课、主教材、公开课、十大硬核实验、过关标准与 12 门本站完整讲义。">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/notes/notes.css">
+<link rel="stylesheet" href="/assets/celestial.css">
+</head>
+<body>
+<header><nav><a href="/">拾光</a><a href="/path/" aria-current="page">登神之路</a><a href="/notes/">完整讲义</a><a href="/roadmap/">四年学习地图</a><a href="/core/sequence/">课程指南</a></nav></header>
+<main class="notes">
+  <p class="crumb">拾光 · 登神之路</p>
+  <h1>登神之路</h1>
+  <p class="lead">一条从“会写第一个程序”走到“能独立提出并验证科学问题”的完整修炼图。它不是课程清单的堆砌：每一重天都写清楚要修什么课、读哪本书、做哪些硬核实验、参考哪家培养方案，以及怎样才算真正过关。</p>
+  <p class="meta"><span><b>适合</b>　想系统修完计算机与人工智能、目标是顶尖研究或高水平工程的人</span><span><b>参照</b>　MIT / CMU / Stanford / Berkeley / Harvard / Caltech / Princeton / 清华 / 北大 / 浙大 / 上交 / 南大</span><span><b>配套</b>　<a href="/notes/">12 门自编完整讲义</a> + 十大必做实验</span></p>
+
+  <nav class="toc" aria-label="目录"><h2>目录</h2><ol>
+    <li><a href="#how">怎样使用这张图</a></li>
+    <li><a href="#overview">七重天总览</a></li>
+    <li><a href="#t1">第一重 · 起手式：程序与机器</a></li>
+    <li><a href="#t2">第二重 · 数学地基</a></li>
+    <li><a href="#t3">第三重 · 计算机核心</a></li>
+    <li><a href="#t4">第四重 · 人工智能主干</a></li>
+    <li><a href="#t5">第五重 · 方向精修</a></li>
+    <li><a href="#t6">第六重 · 研究与工程</a></li>
+    <li><a href="#t7">第七重 · 登神：独立提出问题</a></li>
+    <li><a href="#honors">他山之石：国内外顶尖荣誉班培养精髓</a></li>
+    <li><a href="#trials">十座试炼碑：十大必做硬核实验</a></li>
+    <li><a href="#schools">名校必修对照</a></li>
+    <li><a href="#schedule">四年排期建议</a></li>
+    <li><a href="#method">学习方法与过关标准</a></li>
+    <li><a href="#notes">本站 12 门完整讲义</a></li>
+    <li><a href="#free">免费原版资源索引</a></li>
+  </ol></nav>
+
+  <section id="how">
+    <h2>怎样使用这张图</h2>
+    <p>世界各地顶尖计算机与 AI 专业的培养方案表面上课程编号各异，但背后的骨架高度一致：<strong>程序与机器直觉 → 严格数理地基 → 硬核计算机系统核心 → AI 算法主干 → 一两个方向的深度精修 → 真实科研训练与独立问题提出</strong>。</p>
+    <p>这张图把这条骨架排成七重天。每一重天里的每一门课都按同一个四元结构写：</p>
+    <ul>
+      <li><strong>主教材 / 本站讲义</strong>：先读哪一本原版教材（以及可以直接打开阅读的本站中文讲义）。书是主线，视频是辅助。</li>
+      <li><strong>对标名校课程</strong>：MIT、CMU、Stanford、Berkeley、Harvard、Caltech、Princeton 与国内清北交浙南的对应公开课。</li>
+      <li><strong>过关标准</strong>：不是“看完视频”，而是“不看提示能写出或推出什么”。达不到就别急着进下一重。</li>
+    </ul>
+    <div class="box key"><p>四条铁律：① <strong>一门课 = 一本核心书 + 一门公开课作业 + 至少一个从零实现 + 一页复盘</strong>，缺一项不算学完。② <strong>同一时间主攻不超过三门课</strong>，外加一个小工程。③ <strong>先宽后深</strong>：前四重天把基础铺平，第五重天再往死里钻深。④ <strong>能复现，才算懂</strong>：每一重天都要交出至少一个可运行、可检验的产出。</p></div>
+    <div class="box note"><p>关于课程编号：各校课程编号与先修要求每年会有小幅调整（例如 MIT EECS 近年启用四位新编号）。本页综合各校公开课程大纲与通行荣誉项目整理，<strong>具体选课与编号请以各校官网当年公布为准</strong>；没有公开确切编号的国内课程仅列出核心课程名称与代表性公开教材。</p></div>
+  </section>
+
+  <section id="overview">
+    <h2>七重天总览</h2>
+    <table>
+      <tr><th>重天</th><th>主题</th><th>核心产出</th><th>大致用时</th></tr>
+      <tr><td>一</td><td>起手式：程序与机器</td><td>能独立写 500 行带测试的程序；知道高级语言怎样变成门电路与指令</td><td>大一上</td></tr>
+      <tr><td>二</td><td>数学地基</td><td>微积分（含多元）、线代、离散、概率统计都能手算、能写严格证明、能用 NumPy 核验</td><td>大一～大二</td></tr>
+      <tr><td>三</td><td>计算机核心</td><td>算法、计算机系统、OS、网络、数据库、编译、计算理论；至少啃下其中两到三个硬核实验</td><td>大一下～大三</td></tr>
+      <tr><td>四</td><td>人工智能主干</td><td>经典 AI、机器学习、最优化、深度学习、信息论与学习理论；从零手写自动微分与小型 Transformer</td><td>大二下～大三</td></tr>
+      <tr><td>五</td><td>方向精修</td><td>视觉 / 语言与大模型 / 强化学习 / 机器学习系统 / 生成模型 任选一至两条深入</td><td>大三～大四</td></tr>
+      <tr><td>六</td><td>研究与工程</td><td>精读并独立复现顶会论文（含对照与消融）；进组科研或向主流开源项目贡献 PR</td><td>大三下～大四</td></tr>
+      <tr><td>七</td><td>登神</td><td>独立发现文献里未解决的问题，设计受控实验并用可复现证据给出回答</td><td>持续</td></tr>
+    </table>
+  </section>
+
+  <section id="t1">
+    <h2>第一重 · 起手式：程序与机器</h2>
+    <p>目标：彻底破除“黑盒恐惧”——从会调库写几行代码，变成知道内存、指针、函数抽象、门电路和工具链怎样共同工作。这是国内图灵班、ACM 班和 Berkeley 61 系列在第一年最花力气的地方。</p>
+    <table>
+      <tr><th>课程</th><th>主教材 / 材料</th><th>对标名校课程</th><th>过关标准</th></tr>
+      <tr><td>程序设计入门</td><td>CS50x 讲义与作业；备选：浙大《C 语言程序设计》（何钦铭、颜晖）</td><td><a href="https://cs50.harvard.edu/x/">Harvard CS50x</a>；MIT 6.100A / 6.1010</td><td>独立写出 500 行以上、带边界测试的程序；熟练单步调试</td></tr>
+      <tr><td>C 语言与内存模型</td><td>K&amp;R《C 程序设计语言》；备选：北大裘宗燕《从问题到程序》</td><td>MIT 6.087；CMU 15-122 命令式计算原理</td><td>手写链表、动态数组与哈希表；开启 `-Wall -Wextra` 与 AddressSanitizer 零内存错误</td></tr>
+      <tr><td>程序抽象与解释器</td><td>《计算机程序的构造和解释》SICP（<a href="https://mitpress.mit.edu/sites/default/files/sicp/index.html">在线全文</a>）</td><td><a href="https://cs61a.org/">Berkeley CS61A</a>；Harvard CS 51；CMU 15-150 函数式</td><td>用递归、高阶函数与闭包从零写出一个小型 Scheme/Lisp 解释器</td></tr>
+      <tr><td>计算机的构造</td><td>Nisan &amp; Schocken《计算机系统要素》（nand2tetris）</td><td><a href="https://www.nand2tetris.org/">nand2tetris</a>；<a href="https://cs61c.org/">Berkeley CS61C</a>；MIT 6.004</td><td>从与非门搭出 ALU 与 Hack CPU（项目 1–6）；说清指令的取指、译码、执行与汇编映射</td></tr>
+      <tr><td>工程工具链</td><td>MIT <a href="https://missing.csail.mit.edu/">The Missing Semester</a></td><td>MIT Missing Semester；上交 ACM 班暑期工程基础</td><td>熟练使用 Shell、Vim/编辑器、Git 变基与二分排查、性能剖析与 Makefile</td></tr>
+    </table>
+    <div class="box warn"><p><strong>第一重天的唯一标准</strong>：关掉所有教程和 AI 补全，给你一份输入输出规格说明，你能不能从空目录写出带自动测试的程序？能，再往后走。</p></div>
+  </section>
+
+  <section id="t2">
+    <h2>第二重 · 数学地基</h2>
+    <p>全球顶尖 AI 与 CS 荣誉项目有一个惊人共识：<strong>高年级的上限，由大一大二的数学深度决定</strong>。清北图灵/智班会直接用数学系标准的《数学分析 + 高等代数》替代普通工科高数；海外各校则强硬要求证明写作、多元微积分、线代、概率与统计推断。</p>
+    <table>
+      <tr><th>课程</th><th>主教材（首选 → 进阶）</th><th>对标名校课程</th><th>过关标准与本站讲义</th></tr>
+      <tr><td>单变量与数学分析</td><td>同济《高数》 / Stewart《微积分》 → 进阶：Rudin《数学分析原理》、陈纪修《数学分析》、Lebl《Basic Analysis》</td><td>MIT 18.01 / 18.100A；Stanford MATH 19–21；北大数学分析 I/II</td><td>能读懂并独立写 ε–δ / ε–N 证明；泰勒余项估计、换元与分部积分手算零失误</td></tr>
+      <tr><td>多元微积分与梯度</td><td>Stewart 多元部分；Marsden &amp; Tromba《Vector Calculus》</td><td><a href="https://ocw.mit.edu/courses/18-02sc-multivariable-calculus-fall-2010/">MIT 18.02SC</a>；Stanford MATH 51；CMU 21-259；Harvard Math 21a</td><td>手算方向导数、Jacobian、Hessian 与拉格朗日乘数法；推导 Softmax 交叉熵梯度。<br><a href="/notes/multivariable-calculus/"><strong>阅读本站完整讲义 →</strong></a></td></tr>
+      <tr><td>线性代数</td><td>Strang《Introduction to Linear Algebra》；清华李思讲义 → 进阶：Axler《线性代数应该这样学》</td><td>MIT 18.06 / 18.C06；CMU 21-241；Harvard Math 21b / 25a；Berkeley EE16A</td><td>投影、最小二乘、特征分解、SVD 低秩近似均能讲出几何意义并用 NumPy 复核</td></tr>
+      <tr><td>离散数学与严格证明</td><td>Rosen《离散数学》；<a href="https://courses.csail.mit.edu/6.042/spring18/mcs.pdf">MIT MCS</a>（免费）；屈婉玲《离散数学》</td><td>MIT 6.1200J；CMU 15-151 / 21-127；Stanford CS103；<a href="https://www.eecs70.org/">Berkeley CS70</a></td><td>独立写出数学归纳、强归纳、反证与双射构造证明；掌握图论与模运算基础</td></tr>
+      <tr><td>概率论与随机过程</td><td>Blitzstein《Introduction to Probability》；Ross《概率论基础教程》；李东风《应用随机过程》</td><td><a href="https://stat110.hsites.harvard.edu/">Harvard Stat 110</a>；MIT 6.3700 / 18.600；Stanford CS109；Berkeley CS70 / CS126</td><td>条件概率、期望线性性、集中不等式（Hoeffding）、大数与中心极限定理。<br><a href="/notes/probability-information/"><strong>阅读《概率统计与信息论》完整讲义 →</strong></a></td></tr>
+      <tr><td>统计推断与数值计算</td><td>Wasserman《All of Statistics》；Trefethen &amp; Bau《Numerical Linear Algebra》；李庆扬《数值分析》</td><td>CMU 36-226；Harvard Stat 111；MIT 18.330；清华/北大数值分析</td><td>能做 MLE/MAP 推导、偏差—方差分解、LU/QR 条件数分析与浮点误差估计</td></tr>
+    </table>
+    <div class="box key"><p><strong>清北拔尖班做法参考</strong>：如果时间充裕、立志做理论机器学习或前沿算法，可以用半年专门精读 Axler《线性代数应该这样学》（不依赖行列式的算子视角）和 Wasserman《All of Statistics》，这会让你读起 Boyd、Bishop 和学习理论论文时如履平地。</p></div>
+  </section>
+
+  <section id="t3">
+    <h2>第三重 · 计算机核心</h2>
+    <p>这是 MIT 6-3/6-4、CMU SCS、Stanford、Berkeley、浙大图灵与上交 ACM 班共同的“内功核心”。大模型、推理引擎与智能体系统最终都运行在底层硬件、操作系统和分布式网络之上，跳过这一重的人很容易在系统瓶颈前束手无策。</p>
+    <table>
+      <tr><th>课程</th><th>主教材（首选 → 备选）</th><th>对标名校课程</th><th>过关标准与本站讲义</th></tr>
+      <tr><td>数据结构（工程篇）</td><td>邓俊辉《数据结构（C++ 版）》；Sedgewick《Algorithms》</td><td><a href="https://cs61b.org/">Berkeley CS61B</a>；Princeton COS 226；CMU 15-122；Stanford CS106B</td><td>手写平衡树/跳表、哈希表、优先队列与图遍历，通过大规模随机对拍测试</td></tr>
+      <tr><td>算法设计与分析</td><td><em>CLRS</em>《算法导论》；Kleinberg &amp; Tardos；Erickson《Algorithms》</td><td>MIT 6.1210 / 6.1220J；Stanford CS161；CMU 15-210 / 15-451；<a href="https://cs170.org/">Berkeley CS170</a></td><td>用循环不变式/交换论证证明正确性；手写 DP 状态重构、Dijkstra、Kruskal。<br><a href="/notes/algorithms/"><strong>阅读本站完整讲义 →</strong></a></td></tr>
+      <tr><td>计算机系统底层</td><td><a href="https://csapp.cs.cmu.edu/">Bryant &amp; O’Hallaron《CS:APP》</a>；南大袁春风《计算机系统基础》</td><td>CMU 15-213；Stanford CS107；Berkeley CS61C；南大 ICS（PA 实验）</td><td>完成 CS:APP Bomb/Cache/Malloc Lab；吃透 FP16/BF16、Cache 命中与分块优化。<br><a href="/notes/computer-systems/"><strong>阅读本站完整讲义 →</strong></a></td></tr>
+      <tr><td>操作系统</td><td><a href="https://pages.cs.wisc.edu/~remzi/OSTEP/">OSTEP</a>（免费）；xv6 教材；陈海波《操作系统：原理与实现》</td><td><a href="https://pdos.csail.mit.edu/6.1810/">MIT 6.1810</a>；CMU 15-410；Stanford CS111；Berkeley CS162；南大蒋炎岩 OS</td><td>在 xv6 上亲手实现系统调用、独立页表、写时复制（CoW）或内核线程切换</td></tr>
+      <tr><td>计算机体系结构</td><td>Patterson &amp; Hennessy《计算机组成与设计》 → 《量化研究方法》</td><td>MIT 6.5900（原 6.823）；CMU 18-447；Berkeley CS152；Stanford EE282</td><td>说清五级流水线冒险、缓存一致性 MESI 与访存一致性模型</td></tr>
+      <tr><td>计算机网络</td><td>Kurose &amp; Ross《自顶向下方法》；Peterson &amp; Davie</td><td><a href="https://cs144.github.io/">Stanford CS144</a></td><td>亲手在用户态从字节流与滑动窗口实现可靠传输 TCP（CS144 Lab）</td></tr>
+      <tr><td>数据库系统</td><td>Silberschatz《数据库系统概念》；王珊《数据库系统概论》</td><td><a href="https://15445.courses.cs.cmu.edu/">CMU 15-445</a>；Berkeley CS186；Stanford CS145</td><td>在 BusTub 上亲手实现缓冲池 LRU-K、B+ 树索引与并发锁管理</td></tr>
+      <tr><td>编译原理与语言</td><td><a href="https://craftinginterpreters.com/">Crafting Interpreters</a>（免费）；《编译原理》龙书；TAPL</td><td>Stanford CS143；CMU 15-411；上交 ACM 班编译器大作业；<a href="https://pku-minic.github.io/online-doc/">北大 MiniC</a></td><td>从词法/语法分析、IR 到寄存器分配生成可运行的目标汇编</td></tr>
+      <tr><td>计算理论</td><td>Sipser《计算理论导引》；Barak《TCS》</td><td>MIT 18.404；Harvard CS 121；CMU 15-251；Stanford CS103</td><td>能构造自动机、写出归约证明不可判定性及 NP 完全性</td></tr>
+      <tr><td>并行与分布式系统</td><td>Kleppmann《<a href="https://dataintensive.net/">设计数据密集型应用</a>》DDIA</td><td><a href="https://pdos.csail.mit.edu/6.824/">MIT 6.5840</a>（原 6.824）；<a href="https://www.cs.cmu.edu/~418/">CMU 15-418</a>；Stanford CS149</td><td>完成 MapReduce、Raft 共识算法及分片容错 KV 存储</td></tr>
+      <tr><td>信息安全与软件工程</td><td>Anderson《Security Engineering》；Boneh &amp; Shoup《Applied Cryptography》；Ousterhout《软件设计哲学》</td><td><a href="https://cs155.stanford.edu/">Stanford CS155</a>；MIT 6.1020；南大软件工程</td><td>建立威胁模型，理解 RSA/DH/AEAD/差分隐私与内存 Web 安全防御。<br><a href="/notes/security/"><strong>阅读《信息安全与密码学基础》完整讲义 →</strong></a></td></tr>
+    </table>
+  </section>
+
+  <section id="t4">
+    <h2>第四重 · 人工智能主干</h2>
+    <p>这一重天把前三重天的数学与系统铸成智能模型的底座：从经典的搜索推理与概率图，到凸优化动力学与现代深度学习。每一门都在这里配有可直接打开自学的完整讲义。</p>
+    <table>
+      <tr><th>课程</th><th>主教材（首选 → 进阶）</th><th>对标名校课程</th><th>过关标准与本站讲义</th></tr>
+      <tr><td>人工智能导论</td><td><a href="https://aima.cs.berkeley.edu/">Russell &amp; Norvig《AIMA》</a>；Kochenderfer《Algorithms for Decision Making》</td><td><a href="https://inst.eecs.berkeley.edu/~cs188/">Berkeley CS188</a>；Stanford CS221；CMU 15-281；MIT 6.4110；Harvard CS 182</td><td>完成 A*、Alpha-Beta、CSP AC-3、贝叶斯网推断与 MDP 值迭代。<br><a href="/notes/ai-intro/"><strong>阅读本站完整讲义 →</strong></a></td></tr>
+      <tr><td>机器学习与学习理论</td><td>周志华《机器学习》；Abu-Mostafa《Learning From Data》 → Bishop《PRML》、Murphy《PML》、Shalev-Shwartz《UML》</td><td>Stanford CS229；CMU 10-315 / 10-601；MIT 6.3900 / 6.7900；Caltech CS 156；<a href="https://people.eecs.berkeley.edu/~jrs/189/">Berkeley CS189</a>；Princeton COS 324</td><td>理解泛化界（VC 维/Rademacher），手推并实现回归、SVM、EM、集成树与 PCA</td></tr>
+      <tr><td>最优化方法</td><td><a href="https://web.stanford.edu/~boyd/cvxbook/">Boyd《Convex Optimization》</a>；刘浩洋《最优化》 → Nocedal《Numerical Optimization》</td><td>Stanford EE364A；CMU 10-725；清华 / 北大《最优化方法》</td><td>吃透凸性、L-光滑收敛率、对偶与 KKT、近端软阈值与 Adam 收敛对比。<br><a href="/notes/optimization/"><strong>阅读本站完整讲义 →</strong></a></td></tr>
+      <tr><td>深度学习</td><td>《<a href="https://zh.d2l.ai/">动手学深度学习</a>》；花书《<a href="https://www.deeplearningbook.org/">Deep Learning</a>》；Prince《<a href="https://udlbook.github.io/udlbook/">UDL</a>》；邱锡鹏《NNDL》</td><td>Stanford CS230 / CS231n；CMU 11-785；Berkeley CS182；MIT 6.S191</td><td>完成 micrograd + nanoGPT；手算反传、方差初始化、LN 与注意力。<br><a href="/notes/deep-learning/"><strong>阅读本站完整讲义 →</strong></a></td></tr>
+      <tr><td>信息论与概率图模型</td><td>MacKay《<a href="http://www.inference.org.uk/mackay/itila/">ITILA</a>》；Cover &amp; Thomas；Koller &amp; Friedman《PGM》</td><td>Stanford EE276 / CS228；MIT 6.441；CMU 10-708</td><td>打通熵/KL 散度与交叉熵损失、变量消除与变分推断 ELBO 推导</td></tr>
+    </table>
+  </section>
+
+  <section id="t5">
+    <h2>第五重 · 方向精修</h2>
+    <p>到了这里切忌“样样通样样松”。选定一至两条主线做深做透，把讲义里的推导和从零实现全部跑通，再把对应的顶级课程项目完整交卷。</p>
+    <table>
+      <tr><th>方向</th><th>核心教材与资料</th><th>对标名校课程</th><th>必做项目与本站讲义</th></tr>
+      <tr><td>计算机视觉</td><td><a href="https://szeliski.org/Book/">Szeliski《Computer Vision》</a>；Hartley《多视图几何》</td><td><a href="https://cs231n.stanford.edu/">Stanford CS231n</a>；Michigan EECS 498</td><td>从零实现滤波、透视投影、IoU/NMS、检测器或 ViT。<br><a href="/notes/computer-vision/"><strong>阅读本站完整讲义 →</strong></a></td></tr>
+      <tr><td>自然语言处理与大模型</td><td><a href="https://web.stanford.edu/~jurafsky/slp3/">Jurafsky &amp; Martin《SLP3》</a>；《大语言模型》（RUC）</td><td><a href="https://web.stanford.edu/class/cs224n/">Stanford CS224N</a>；<a href="https://stanford-cs336.github.io/spring2025/">Stanford CS336</a>；CMU 11-711 / 11-667</td><td>手写 BPE 分词、从零训练语言模型、测温度/Top-p 解码与评测。<br><a href="/notes/nlp/"><strong>阅读本站完整讲义 →</strong></a></td></tr>
+      <tr><td>强化学习与对齐</td><td><a href="http://incompleteideas.net/book/the-book-2nd.html">Sutton &amp; Barto《RL》</a></td><td><a href="https://web.stanford.edu/class/cs234/">Stanford CS234</a>；<a href="https://rail.eecs.berkeley.edu/deeprlcourse/">Berkeley CS285</a>；CMU 10-703</td><td>对比 SARSA vs Q-learning、实现 DQN / REINFORCE / PPO 并理解 RLHF/DPO。<br><a href="/notes/reinforcement-learning/"><strong>阅读本站完整讲义 →</strong></a></td></tr>
+      <tr><td>机器学习系统与大模型工程</td><td><a href="https://dlsyscourse.org/">DLSys 课程讲义</a>；FlashAttention / ZeRO 论文；DDIA</td><td><a href="https://dlsyscourse.org/">CMU 10-414 / 714</a>；Stanford CS336（系统部分）；MIT 6.5940</td><td>从零写 Autograd、Roofline 核算、FlashAttention 在线 Softmax 与显存/KV 账本。<br><a href="/notes/ml-systems/"><strong>阅读本站完整讲义 →</strong></a></td></tr>
+      <tr><td>生成模型与可信 AI</td><td>Prince《UDL》扩散章；Pearl《Causality》</td><td><a href="https://deepgenerativemodels.github.io/">Stanford CS236</a>；ETH 机器学习安全与可信课</td><td>从零实现 VAE、DDPM 扩散采样与分布外鲁棒性/公平性消融</td></tr>
+    </table>
+  </section>
+
+  <section id="t6">
+    <h2>第六重 · 研究与工程</h2>
+    <p>课程只是地基和工具箱。顶尖大学本科生真正建立区分度，是在大三前后进入真实的科研实验室或高标准开源工程：</p>
+    <ul>
+      <li><strong>论文三遍精读法</strong>：按 S. Keshav《<a href="https://blizzard.cs.uwaterloo.ca/keshav/home/Papers/data/07/paper-reading.pdf">How to Read a Paper</a>》——第一遍 10 分钟扫标题/摘要/结论/图表定位问题；第二遍顺逻辑细读定理与实验设计，标出要追查的参考文献；第三遍在草稿纸上从头推演主要证明与架构，问“如果换我来做会踩哪个坑”。</li>
+      <li><strong>高标准复现论文</strong>：挑一篇干净的经典或近期工作，先复现原论文基线表格，再设计一个受控改动 + 消融实验（Ablation Study），把随机种子均值与标准差写出来。</li>
+      <li><strong>本科科研训练</strong>：校内主动进组、或申请暑研（对标 MIT UROP、CMU SURF、清北智班大三海外访问与大四专题科研）。带着你自己的复现代码和具体问题去联系导师，远比空泛的自荐信有效十倍。</li>
+      <li><strong>真实开源贡献与高水平竞赛</strong>：给 PyTorch、vLLM、Hugging Face 或操作系统/编译器基础设施提交经过严格单测的 PR；或者打好 ICPC / 系统能力大赛（如全国大学生计算机系统能力大赛编译/OS 赛道）。</li>
+    </ul>
+    <div class="box key"><p><strong>衡量标准</strong>：你的 GitHub 上是否有一个别人能 <code>git clone</code>、一键运行并得到与你报告一致结果的独立仓库？有这一个作品，就胜过十份空白的成绩单。</p></div>
+  </section>
+
+  <section id="t7">
+    <h2>第七重 · 登神：独立提出问题</h2>
+    <p>前六重天本质上都在解决“别人已经定义好的问题”。真正的登神只有一件事：<strong>从“找答案”转身变成“找问题”，用严密的实验设计与对照证据去回答它。</strong></p>
+    <ol>
+      <li><strong>从反常中找问题</strong>：不要只追热门榜单。记录读论文时“作者没解释为什么成立的假设”，以及跑实验时“模型在某个简单样本上反常失效的现象”。</li>
+      <li><strong>提炼可证伪的小假设</strong>：把宏大的直觉压缩成一句话：“在控制 A 和 B 不变的条件下，改动 X 应该会让指标 Y 因为机制 Z 而变化。”</li>
+      <li><strong>做干净的对照与消融</strong>：一次只改一个变量；固定数据划分和超参数预算；用最小规模玩具问题先验证机理，再放大。</li>
+      <li><strong>诚实写出边界与失败</strong>：好的工作从不隐瞒失败案例。写清结论成立的条件，比把提升多刷 0.2% 更重要。</li>
+      <li><strong>完全可复现地交付</strong>：公开代码、数据版本、随机种子、计算开销和完整实验日志，让世界上任何一位同行都能检验你的结论。</li>
+    </ol>
+  </section>
+
+  <section id="honors">
+    <h2>他山之石：国内外顶尖荣誉班培养精髓</h2>
+    <p>为什么清北交浙、MIT、CMU、Berkeley、Stanford 培养出来的本科生能快速做出顶级工作？对比它们的培养方案，其实各自握着一两把非常锋利的刀——个人自学者完全可以把这几把刀合在一起用：</p>
+    <table>
+      <tr><th>院校项目</th><th>独门核心训练</th><th>自学者可直接拿来用的做法</th></tr>
+      <tr><td><strong>MIT 6-4（AI 与决策）</strong></td><td>打破“只学算法”的偏科，强制要求学生在<strong>数据中心、模型中心、决策中心、计算中心、人本中心</strong>五个维度各修核心课，外加高强度研究写作（CI-M）。</td><td>不能只学 PyTorch 调包；搜索推理（6.4110）、强化/决策、算力系统与统计建模必须五维齐步。</td></tr>
+      <tr><td><strong>CMU SCS / AI 本科</strong></td><td>“系统 + 数学”极度硬核：15-122 用 C 强迫写循环不变式，15-213（CS:APP）打穿软硬件边界，15-410/445/10-414 把操作系统、数据库、深度学习框架全从零手撸一遍。</td><td>凡是想真正懂计算机的底层机制，就去亲手完成 CS:APP、BusTub 与 10-414 里的工程实验。</td></tr>
+      <tr><td><strong>UC Berkeley EECS</strong></td><td>经典的 61A/61B/61C + CS70 四门基石：用 Python/Java/C+RISC-V 三种语言讲透抽象、数据结构、硬件接口，用 CS70 把离散、RSA 与概率无缝打通。</td><td>大一用一年按 61A → 61B → 61C → CS70 走完，等于一次性拿到极扎实的软件+系统+数理启动盘。</td></tr>
+      <tr><td><strong>Stanford CS（AI 方向）</strong></td><td>数学+核心课之后，允许极早选修 CS224N / CS231n / CS234 / CS236 / CS336 等最贴近前沿的研究型大课，并强制要求 Senior Project 完整项目报告。</td><td>在大三开始用 Stanford CS224N / CS231n / CS336 的公开大作业当作每学期的一门实战主课。</td></tr>
+      <tr><td><strong>清华姚班 / 智班</strong></td><td>“广基础、重交叉”：强数学分析/线代/抽象代数 + 离散 + 最优化 + 机器学习 + 强化学习，全英文对标国际前沿，大三即进科研轮转与海外交流。</td><td>数学和最优化千万不要挑水课敷衍；尽早读英文一手文献与教材，大二下就要有科研意识。</td></tr>
+      <tr><td><strong>北大图灵班</strong></td><td>极重的数理压舱石（数学系标准数分高代）+ 扎实系统（ICS / 编译实践）+ 前沿大师研讨，理论和实现两手硬。</td><td>如果想走 AI 理论、强化学习或安全密码方向，按北大数分高代+概率统计的标准补强数学。</td></tr>
+      <tr><td><strong>浙大图灵班 &amp; 上交 ACM 班</strong></td><td>浙大阶梯式“计算机系统 I/II/III”与三阶段科研实践；上交 ACM 班极致的码力训练、暑期 6 周高强度工程集训（PPCA）、“地狱级编译器”及“讲一做二阅三”助教文化。</td><td>用暑期抽出 6 周完整时间集中攻坚一个大工程（如编译器/OS/大模型训练框架），并用输出笔记强迫自己讲给别人听。</td></tr>
+      <tr><td><strong>南大计算机拔尖体系</strong></td><td>以“ICS PA 计算机系统实验”和蒋炎岩操作系统课闻名，用极高标准的工程测试脚手架逼着学生理解每一条指令与系统调用。</td><td>不迷信“我好像看懂了”，写任何底层系统代码都要配套自动化测试脚手架。</td></tr>
+    </table>
+  </section>
+
+  <section id="trials">
+    <h2>十座试炼碑：十大必做硬核实验</h2>
+    <p>把下面十个全世界公认最锻炼内功的公开实验，按先修顺序放进你的四年计划里。不需要十个全做完，<strong>只要亲手独立做完其中五到六个</strong>，你的工程与系统直觉就会发生质变：</p>
+    <ol>
+      <li><strong>nand2tetris（第 1–6 章）</strong> — <a href="https://www.nand2tetris.org/">nand2tetris.org</a>：从一颗与非门搭出 ALU、寄存器、RAM 和 16 位计算机 CPU，再写出自己的汇编器。<em>（大一：打通软硬件界限）</em></li>
+      <li><strong>Berkeley CS61A · Scheme 解释器</strong> — <a href="https://cs61a.org/">cs61a.org</a>：用 Python 写出带词法作用域、尾递归优化与宏的解释器。<em>（大一：理解语言与递归抽象）</em></li>
+      <li><strong>CMU 15-213 · CS:APP Labs</strong> — <a href="https://csapp.cs.cmu.edu/">csapp.cs.cmu.edu</a>：位操作 Data Lab、逆向拆弹 Bomb Lab、Cache Lab 与手写动态内存分配器 Malloc Lab。<em>（大二：打透 C 语言、汇编与缓存）</em></li>
+      <li><strong>MIT 6.1810 · xv6 操作系统实验</strong> — <a href="https://pdos.csail.mit.edu/6.1810/">pdos.csail.mit.edu/6.1810</a>：在真实 RISC-V 内核上实现系统调用、页表隔离、写时复制与多线程锁。<em>（大二/三：打透内核与并发）</em></li>
+      <li><strong>Stanford CS144 · 手写 TCP 协议栈</strong> — <a href="https://cs144.github.io/">cs144.github.io</a>：从字节流组装器、超时重传、滑动窗口到 ARP/IP 路由，在真实网络中跑通自己的 TCP。<em>（大三：打透网络协议）</em></li>
+      <li><strong>CMU 15-445 · BusTub 数据库存储与索引</strong> — <a href="https://15445.courses.cs.cmu.edu/">15445.courses.cs.cmu.edu</a>：亲手写缓冲池管理器、并发 B+ 树索引与查询执行引擎。<em>（大三：打透存储引擎）</em></li>
+      <li><strong>Crafting Interpreters / 北大 MiniC 编译器</strong> — <a href="https://pku-minic.github.io/online-doc/">pku-minic.github.io</a>：从前端词法语法、Koopa IR 到 RISC-V 汇编生成，让自己的编译器编译并运行 C 子集程序。<em>（大三：打透编译器）</em></li>
+      <li><strong>Berkeley CS188 · Pac-Man 经典 AI 系列</strong> — <a href="https://inst.eecs.berkeley.edu/~cs188/">inst.eecs.berkeley.edu/~cs188</a>：在同一款游戏里亲手写完 A*、Expectimax、马尔可夫决策值迭代、粒子滤波追踪与 Q-learning。<em>（大二/三：打透经典 AI）</em></li>
+      <li><strong>Karpathy micrograd + nanoGPT</strong> — <a href="https://github.com/karpathy/nanoGPT">github.com/karpathy/nanoGPT</a>：先用 100 行 Python 写出标量自动微分引擎，再不用黑盒框架写完 GPT 训练与生成。<em>（大三：打透深度学习与 Transformer）</em></li>
+      <li><strong>CMU 10-414 Needle / Stanford CS336</strong> — <a href="https://dlsyscourse.org/">dlsyscourse.org</a> · <a href="https://stanford-cs336.github.io/spring2025/">cs336</a>：亲手实现张量自动微分与 GPU 算子，或从零优化大模型分词、训练吞吐与分布式显存占用。<em>（大三下/大四：打透大模型系统）</em></li>
+    </ol>
+  </section>
+
+  <section id="schools">
+    <h2>名校必修对照</h2>
+    <p>用下表交叉核对你的学习方案，看看数学、系统与 AI 三条线有没有缺漏。</p>
+    <table>
+      <tr><th>学校 / 项目</th><th>数学与理论</th><th>计算机核心</th><th>AI 与方向</th></tr>
+      <tr><td>MIT 6-4 / 6-3</td><td>18.06 线代；6.1200J 离散；6.3700/18.600 概率；6.1220J 算法设计</td><td>6.100A/6.1010 编程；6.1210 算法导论；6.1810 OS 等系统核心</td><td>6.3900 机器学习；6.4110 表示推理与决策；五大中心均衡修读</td></tr>
+      <tr><td>CMU BSAI / SCS</td><td>15-151/21-127 离散证明；21-241 矩阵；21-259 多元微积分；36-225/226 概率统计</td><td>15-122 命令式；15-150 函数式；15-213 CS:APP；15-251 理论；15-410/445</td><td>10-315/601 机器学习；AI 核心；10-414 深度学习系统、NLP/CV/RL 选修</td></tr>
+      <tr><td>Stanford CS（AI）</td><td>MATH 51 多元+线代；CS103 离散；CS109 概率</td><td>CS106B；CS107；CS110/111 OS；CS161 算法；CS143/144/145</td><td>CS221 AI；CS229 机器学习；CS230/231n/224N/234/236/336</td></tr>
+      <tr><td>Berkeley EECS</td><td>CS70 离散与概率；EE16A/16B 线代与系统</td><td>CS61A/61B/61C；CS170 算法；CS162 OS；CS186 数据库</td><td>CS188 AI；CS189 机器学习；CS182 深度学习；CS285 深度强化学习</td></tr>
+      <tr><td>Harvard / Princeton / Caltech</td><td>Math 21a/21b；Stat 110 概率；Caltech 偏重数理泛化基础</td><td>CS 50/51；COS 226 算法；CS 121/124；系统选修</td><td>CS 181/182；Princeton COS 324；Caltech CS 156（Learning From Data）</td></tr>
+      <tr><td>清华 / 北大 / 浙大 / 上交 / 南大</td><td>数分/高数、高代/线代、离散、概率统计、最优化、数值分析</td><td>数据结构、算法设计、计算机系统 I–III（ICS/CS:APP）、OS（xv6/rCore）、编译、网络、数据库</td><td>机器学习（周志华）、深度学习（NNDL/动手学）、CV/NLP/RL、暑研与毕业论文</td></tr>
+    </table>
+  </section>
+
+  <section id="schedule">
+    <h2>四年排期建议</h2>
+    <p>这是一份<strong>三线并行</strong>的排期：数学、计算机核心、AI/项目同步推进，留足消化和写代码的余量。按个人校内课表动态微调。</p>
+    <table>
+      <tr><th>学期</th><th>数学线</th><th>计算机线</th><th>AI 与试炼项目</th></tr>
+      <tr><td>大一上</td><td>单变量微积分、线性代数</td><td>CS50 / C 语言程序设计；Missing Semester</td><td>命令行小工具；把内存与指针写稳</td></tr>
+      <tr><td>大一下</td><td>多元微积分、离散数学与证明</td><td>数据结构；Python；CS61A / nand2tetris</td><td>用 NumPy 实现线性回归；完成 nand2tetris</td></tr>
+      <tr><td>大二上</td><td>概率论与随机过程</td><td>算法设计与分析；CS:APP（15-213）</td><td>人工智能导论；试炼项目：CS188 Pac-Man</td></tr>
+      <tr><td>大二下</td><td>统计推断、凸优化与最优化</td><td>操作系统（OSTEP / xv6）；计算机体系结构</td><td>机器学习（CS229 / 西瓜书）；从零写逻辑回归与 SVM</td></tr>
+      <tr><td>大三上</td><td>信息论 / 数值分析</td><td>数据库（15-445）；计算机网络（CS144）</td><td>深度学习；试炼项目：micrograd + nanoGPT</td></tr>
+      <tr><td>大三下</td><td>概率图模型 / 学习理论</td><td>编译原理（MiniC）；分布式/并行（6.5840）</td><td>方向精修（CV / NLP / RL / MLSys）；第一篇完整论文复现</td></tr>
+      <tr><td>大四</td><td>按研究问题专攻补数学</td><td>科研组会或系统工程实习</td><td>独立提出问题；毕业设计与开源代码/论文交付</td></tr>
+    </table>
+  </section>
+
+  <section id="method">
+    <h2>学习方法与过关标准</h2>
+    <h3>一门硬核课的标准推进流程</h3>
+    <ol>
+      <li><strong>看清地图（15 分钟）</strong>：先翻大纲、期末题和课程项目，明确这门课要回答什么问题。</li>
+      <li><strong>精读主线（书为主）</strong>：第一遍通读建立结构；第二遍在草稿纸上独立补全关键推导；第三遍合上书重推核心定理。</li>
+      <li><strong>听课补直觉</strong>：只看书卡壳的地方去听公开课视频，看教授如何引入几何与物理图像。</li>
+      <li><strong>啃完硬核作业（最核心）</strong>：独立思考至少 30 分钟；跑通全部单元测试后再和参考答案对拍；记录每一个低级错误。</li>
+      <li><strong>输出一页复盘</strong>：用自己的语言写清楚“核心问题 + 关键定理/不变量 + 至少一个反例或失效边界”。</li>
+    </ol>
+    <h3>三个自测问题（每学完一章问自己）</h3>
+    <ul>
+      <li>我能不能不看资料，在白纸上给一位低年级同学讲懂它为什么成立？（理解）</li>
+      <li>我能不能用 Python 或 C 在一小时内写出它的最小可运行原型？（掌握）</li>
+      <li>我能不能立即举出一个破坏假设、让方法失效的具体反例？（成熟）</li>
+    </ul>
+    <div class="box warn"><p><strong>三个最常见的失败姿势</strong>：收藏夹里存了八十门名校神课却只看过每门课的第一讲；只二倍速刷视频从不动手写作业；跳过多元微积分、线代和计算机系统直接“背八股调大模型”。避开这三条，你已经走在了绝大多数人的前面。</p></div>
+  </section>
+
+  <section id="notes">
+    <h2>本站 12 门完整讲义</h2>
+    <p>为了让你不必在零散笔记和几十份外链里迷路，我们为最关键的 12 门核心课程编写了可以直接在浏览器里读透的完整中文讲义（含推导、手算例题、可运行 Python/NumPy 代码与带解答的习题）：</p>
+    <ul class="reading-list">
+      <li><strong>数理地基</strong>：<a href="/notes/multivariable-calculus/">多元微积分与梯度</a> · <a href="/notes/probability-information/">概率统计与信息论</a> · <a href="/notes/optimization/">最优化方法（凸优化与训练动力学）</a></li>
+      <li><strong>系统与算法</strong>：<a href="/notes/computer-systems/">计算机系统底层原理</a> · <a href="/notes/algorithms/">算法设计与分析</a> · <a href="/notes/security/">信息安全与密码学基础</a></li>
+      <li><strong>人工智能主干</strong>：<a href="/notes/ai-intro/">人工智能导论</a> · <a href="/notes/deep-learning/">深度学习原理与实现</a></li>
+      <li><strong>方向与大模型系统</strong>：<a href="/notes/computer-vision/">计算机视觉</a> · <a href="/notes/nlp/">自然语言处理与语言模型</a> · <a href="/notes/reinforcement-learning/">强化学习与决策对齐</a> · <a href="/notes/ml-systems/">机器学习系统与大模型工程</a></li>
+    </ul>
+    <p>打开 <a href="/notes/">完整讲义总馆</a> 可以按模块浏览全部详情，或者结合 <a href="/roadmap/">四年学习地图</a>、<a href="/core/">学习路线</a> 与 <a href="/core/sequence/">47 门课节指南</a> 安排日常进度。</p>
+  </section>
+
+  <section id="free">
+    <h2>免费原版资源索引</h2>
+    <p>下面这些世界一流教材与课程主页全部免费开放，足够支撑你从零走完前六重天：</p>
+    <ul class="reading-list">
+      <li><strong>编程与系统</strong>：<a href="https://cs50.harvard.edu/x/">Harvard CS50x</a>、<a href="https://missing.csail.mit.edu/">Missing Semester</a>、<a href="https://www.nand2tetris.org/">nand2tetris</a>、<a href="https://cs61a.org/">Berkeley CS61A</a>、<a href="https://csapp.cs.cmu.edu/">CS:APP</a>、<a href="https://pages.cs.wisc.edu/~remzi/OSTEP/">OSTEP</a>、<a href="https://craftinginterpreters.com/">Crafting Interpreters</a>、<a href="https://cs144.github.io/">CS144</a>、<a href="https://15445.courses.cs.cmu.edu/">CMU 15-445</a></li>
+      <li><strong>数学与算法</strong>：<a href="https://ocw.mit.edu/courses/18-02sc-multivariable-calculus-fall-2010/">MIT 18.02SC</a>、<a href="https://courses.csail.mit.edu/6.042/spring18/mcs.pdf">MIT MCS</a>、<a href="https://stat110.hsites.harvard.edu/">Stat 110</a>、<a href="https://web.stanford.edu/~boyd/cvxbook/">Convex Optimization</a>、<a href="https://jeffe.cs.illinois.edu/teaching/algorithms/">Erickson Algorithms</a>、<a href="https://ocw.mit.edu/courses/6-046j-design-and-analysis-of-algorithms-spring-2015/">MIT 6.046J</a></li>
+      <li><strong>机器学习与深度学习</strong>：<a href="https://hastie.su.domains/ElemStatLearn/">ESL</a>、<a href="https://probml.github.io/pml-book/">Murphy PML</a>、<a href="https://www.cs.huji.ac.il/~shais/UnderstandingMachineLearning/">Shalev-Shwartz UML</a>、<a href="https://www.deeplearningbook.org/">花书</a>、<a href="https://zh.d2l.ai/">动手学深度学习</a>、<a href="https://udlbook.github.io/udlbook/">UDL</a>、<a href="https://nndl.github.io/">邱锡鹏 NNDL</a></li>
+      <li><strong>方向精修与大模型系统</strong>：<a href="http://incompleteideas.net/book/the-book-2nd.html">Sutton &amp; Barto RL</a>、<a href="https://web.stanford.edu/~jurafsky/slp3/">Jurafsky SLP3</a>、<a href="https://szeliski.org/Book/">Szeliski CV</a>、<a href="https://cs231n.stanford.edu/">CS231n</a>、<a href="https://web.stanford.edu/class/cs224n/">CS224N</a>、<a href="https://web.stanford.edu/class/cs234/">CS234</a>、<a href="https://dlsyscourse.org/">CMU 10-414</a>、<a href="https://stanford-cs336.github.io/spring2025/">Stanford CS336</a></li>
+    </ul>
+  </section>
+
+  <div class="summary-card"><h2>登神三句话</h2><ul><li>把数理地基和计算机系统两条腿都练粗，AI 大厦才能往上盖。</li><li>每一重天都必须拿一个“亲手从零跑通的项目”作为过关凭证。</li><li>真正的终点不是背完所有书，而是独立提出一个值得回答的问题。</li></ul></div>
+  <div class="pager"><a href="/notes/">← 进入完整讲义总馆（12 门）</a><a href="/roadmap/">四年学习地图 →</a></div>
+</main>
+<footer>拾光 · 计算机科学学习资料</footer>
+</body>
+</html>

@@ -1,13 +1,15 @@
+@import url("https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300..500;1,6..72,300..500&family=Noto+Serif+SC:wght@300;400;500;600&display=swap");
 :root {
   color-scheme: light;
-  --paper: #f8f6f0;
-  --ink: #172d2c;
-  --body: #354644;
-  --muted: #536460;
-  --line: #d3d9cd;
-  --pine: #1f5852;
+  --paper: #f7f1e5;
+  --ink: #25211c;
+  --body: #3e3730;
+  --muted: #665d52;
+  --line: #ddd0bb;
+  --pine: #2c5a53;
+  --clay: #b4573a;
   --cream: #f4efdf;
-  --serif: Georgia, 'Noto Serif CJK SC', 'Songti SC', SimSun, serif;
+  --serif: "Newsreader", "Noto Serif SC", "Source Han Serif SC", "Songti SC", Georgia, SimSun, serif;
   --sans: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
 }
 * { box-sizing: border-box; }
@@ -27,13 +29,14 @@ h1,h2,h3,h4,.year-number,.brand { font-family: var(--serif); }
   background: radial-gradient(circle at 52% 21%,#e7cf92 0 1.25px,transparent 2px),radial-gradient(circle at 69% 54%,#ebdbaf 0 1.5px,transparent 2.3px),radial-gradient(circle at 32% 47%,#a6bdb9 0 1px,transparent 2px),radial-gradient(circle at 81% 12%,#cad7cc 0 1px,transparent 1.8px),radial-gradient(circle at 89% 75%,#cad7cc 0 1.1px,transparent 2px),radial-gradient(circle at 38% 86%,#cad7cc 0 1px,transparent 1.8px),radial-gradient(ellipse at 67% 83%,#395e594d,transparent 65%); }
 .sky-orbit::before,.sky-orbit::after { content: ''; position: absolute; width: 76%; height: 70%; border: 1px solid #98b8a524; border-radius: 50%; right: 0; top: 36%; transform: rotate(-31deg); }
 .sky-orbit::after { width: 60%; height: 86%; top: 30%; right: 12%; transform: rotate(40deg); border-color: #94aba01d; }
-.masthead { display: flex; justify-content: space-between; align-items: center; min-height: 4.2rem; border-bottom: 1px solid #b1c3b833; }
-.masthead a,.branch-link { color: #dfebdc; }
+.masthead { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; min-height: 4.2rem; border-bottom: 1px solid #d9826238; }
+.masthead a,.branch-link { color: #e9dfd0; }
 .masthead a { text-decoration: none; padding-block: .55rem; }
 .masthead a:hover { text-decoration: underline; }
 .masthead .brand { display: flex; align-items: center; gap: .55rem; font-size: 1.3rem; letter-spacing: .12em; color: #f7f1de; }
-.brand-star { font-family: Georgia, serif; color: #d6b879; font-size: 1.05rem; }
-.masthead>a:last-child,.branch-link { font-size: .91rem; }
+.brand-star { font-family: Georgia, serif; color: #d98262; font-size: 1.05rem; }
+.masthead .nav-links { display: flex; gap: 1.25rem; flex-wrap: wrap; align-items: center; }
+.masthead .nav-links a,.branch-link { font-size: .91rem; }
 .intro { padding-block: clamp(2.5rem,4.5vw,4.25rem) clamp(2.3rem,3.8vw,3.7rem); }
 .intro h1 { font-size: clamp(2.35rem,4.5vw,4.15rem); line-height: 1.25; font-weight: 500; letter-spacing: -.045em; }
 .intro h1 span:last-child { white-space: nowrap; }
@@ -50,6 +53,7 @@ h1,h2,h3,h4,.year-number,.brand { font-family: var(--serif); }
 .year-number { font-weight: 600; font-size: 1.18rem; }
 .year-label { font-size: .94rem; color: var(--muted); line-height: 1.5; }
 .year-sheet { scroll-margin-top: 1.3rem; }
+.year-sheet h3:focus { outline: none; }
 .atlas:not(.switchable) .year-sheet + .year-sheet { margin-top: 3rem; padding-top: 2rem; border-top: 1px solid var(--line); }
 .year-marker { color: var(--pine); display: inline-block; font-size: 1rem; letter-spacing: .05em; font-weight: 650; }
 .year-sheet h3,.section-intro h2 { font-size: clamp(1.9rem,3.2vw,2.65rem); font-weight: 500; line-height: 1.35; letter-spacing: -.035em; }
@@ -83,9 +87,8 @@ h1,h2,h3,h4,.year-number,.brand { font-family: var(--serif); }
 .direction { display: flex; flex-direction: column; align-items: start; border-top: 2px solid #899f89; padding-top: 1.1rem; }
 .direction h3 { font-size: 1.45rem; font-weight: 600; }
 .direction .direction-summary { margin-top: .5rem; color: var(--muted); }
-.direction dl { margin: .8rem 0 1.2rem; }
-.direction dt { margin-top: .65rem; }
-.direction .reading { margin-top: auto; }
+.direction .reading { margin-top: .4rem; display: block; }
+.direction dl { margin: .8rem 0 1rem; }
 .foot { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1.4rem; margin-top: 3.3rem; padding-block: 1.4rem 2rem; border-top: 1px solid var(--line); }
 .foot a { font-size: .92rem; color: var(--muted); padding-block: .35rem; }
 .foot a:first-child { margin-right: auto; }

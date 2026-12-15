@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="zh-CN" data-sky="article">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>强化学习与决策对齐 · 完整讲义 · 拾光</title>
+<meta name="description" content="强化学习与决策对齐完整中文讲义：覆盖多臂老虎机、MDP、贝尔曼方程、动态规划、MC/TD、SARSA/Q-learning、DQN 致命三元组、策略梯度定理、PPO 与 DPO 对齐。">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/notes/notes.css">
+<link rel="stylesheet" href="/assets/celestial.css">
+</head>
+<body>
+<header><nav><a href="/">拾光</a><a href="/path/">登神之路</a><a href="/notes/">完整讲义</a><a href="/roadmap/">四年学习地图</a><a href="/core/sequence/">课程指南</a></nav></header>
+<main class="notes">
+  <p class="crumb">拾光讲义 · 人工智能与核心算法</p>
+  <h1>强化学习与决策对齐</h1>
+  <p class="lead">监督学习在独立同分布样本上模仿标准答案；强化学习则让智能体在延迟反馈与动态环境中通过试错学会长期最优决策。本讲义贯通贝尔曼方程、时序差分、深度 Q 网络与策略梯度，并延展至大模型 RLHF 与 DPO 对齐。</p>
+  <p class="meta"><span><b>先修</b>　概率论、微积分、Python / NumPy</span><span><b>建议用时</b>　10–14 小时</span><span><b>学完你能</b>　建模 MDP、推导贝尔曼与策略梯度定理、手算值迭代与 TD、实现控制与对齐算法</span></p>
+
+  <nav class="toc" aria-label="本讲义目录"><h2>目录</h2><ol>
+    <li><a href="#s1">交互式序贯决策与奖励假设</a></li>
+    <li><a href="#s2">多臂老虎机与探索利用</a></li>
+    <li><a href="#s3">马尔可夫决策过程</a></li>
+    <li><a href="#s4">价值函数与贝尔曼方程</a></li>
+    <li><a href="#s5">动态规划：策略迭代与值迭代</a></li>
+    <li><a href="#s6">蒙特卡洛方法与时序差分 TD(0)</a></li>
+    <li><a href="#s7">同策略 SARSA 与异策略 Q-learning</a></li>
+    <li><a href="#s8">函数逼近与 DQN</a></li>
+    <li><a href="#s9">策略梯度、REINFORCE 与 Actor-Critic</a></li>
+    <li><a href="#s10">PPO 裁剪目标与大模型对齐</a></li>
+    <li><a href="#exercises">习题与解答</a></li>
+    <li><a href="#reading">延伸阅读</a></li>
+  </ol></nav>
+
+  <!-- ==================== 第 1 章 ==================== -->
+  <section id="s1">
+    <h2>交互式序贯决策与奖励假设</h2>
+
+    <p><strong>直觉与动机</strong>：围棋落子或对话生成中，单步动作往往不会立刻给出好坏标签，真正结果要到数十步之后才揭晓，且当前选择会直接改变后续遇到的问题分布。强化学习（RL）正是研究如何在<strong>延迟反馈</strong>与<strong>非独立同分布（non-i.i.d.）数据</strong>下做长远最优决策的数学与算法体系。</p>
+
+    <div class="box def">
+      <p><strong>智能体—环境循环与奖励假设</strong>：在离散时刻 <var>t</var> = 0, 1, 2, …，智能体观测状态 <var>S<sub>t</sub></var> 并选出动作 <var>A<sub>t</sub></var>，环境返回标量奖励 <var>R</var><sub><var>t</var>+1</sub> ∈ ℝ 与下一状态 <var>S</var><sub><var>t</var>+1</sub>，构成交互轨迹：</p>
+      <div class="math"><var>S</var><sub>0</sub>, <var>A</var><sub>0</sub>, <var>R</var><sub>1</sub>, <var>S</var><sub>1</sub>, <var>A</var><sub>1</sub>, <var>R</var><sub>2</sub>, <var>S</var><sub>2</sub>, <var>A</var><sub>2</sub>, <var>R</var><sub>3</sub>, …</div>
+      <p><strong>奖励假设</strong>：一切序贯目标均可表达为最大化累积标量奖励（回报）的期望值。</p>
+    </div>
+
+    <h3>反馈延迟与非 i.i.d. 数据挑战</h3>
+    <p>RL 数据与监督学习数据集有本质区别：① <strong>时间强相关</strong>：<var>S</var><sub><var>t</var>+1</sub> 依赖 (<var>S<sub>t</sub></var>, <var>A<sub>t</sub></var>)，相邻样本高度自相关；② <strong>策略依赖非平稳</strong>：策略 <var>π</var> 一旦更新，轨迹采样分布随之漂移；③ <strong>信用分配（Credit Assignment）</strong>：远期成败必须沿时间倒推归因到关键早期动作。</p>
+
+    <div class="box thm">
+      <p><strong>序贯决策统一优化目标</strong>：取折扣因子 <var>γ</var> ∈ [0, 1)，定义时刻 <var>t</var> 的折扣回报 <var>G<sub>t</sub></var> = ∑<sub><var>k</var>=0</sub><sup>∞</sup> <var>γ<sup>k</sup> R</var><sub><var>t</var>+<var>k</var>+1</sub>，策略优化目标是最大化初始期望回报：</p>
+      <div class="math"><var>J</var>(<var>π</var>) = 𝔼<sub><var>τ</var>~<var>π</var></sub>[ <var>G</var><sub>0</sub> ] = 𝔼<sub><var>τ</var>~<var>π</var></sub>[ ∑<sub><var>t</var>=0</sub><sup>∞</sup> <var>γ<sup>t</sup> R</var><sub><var>t</var>+1</sub> ]</div>
+      <p>递推式 <var>G<sub>t</sub></var> = <var>R</var><sub><var>t</var>+1</sub> + <var>γ G</var><sub><var>t</var>+1</sub> 是所有价值分解与自举算法的结构源头。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 1.1（延迟奖励回传计算）</strong>　某 3 步回合奖励依次为 <var>R</var><sub>1</sub> = −1, <var>R</var><sub>2</sub> = −1, <var>R</var><sub>3</sub> = +10，取 <var>γ</var> = 0.9，求 <var>G</var><sub>2</sub>, <var>G</var><sub>1</sub>, <var>G</var><sub>0</sub>。</p>
+      <p><strong>解</strong>：由 <var>G<sub>t</sub></var> = <var>R</var><sub><var>t</var>+1</sub> + <var>γ G</var><sub><var>t</var>+1</sub> 逆向计算得：<var>G</var><sub>2</sub> = <strong>10.0000</strong>；<var>G</var><sub>1</sub> = −1 + 0.9×10 = <strong>8.0000</strong>；<var>G</var><sub>0</sub> = −1 + 0.9×8 = <strong>6.2000</strong>。第 3 步正奖励成功回传为初始决策的正激励。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：堆砌密集启发式惩罚导致“奖励黑客”</strong>。在奖励中随意叠加过多中间规则，常诱使智能体刷取中间分数而逃避终极目标（例如原地绕圈刷存活分）。奖励应优先反映任务真实成败。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 2 章 ==================== -->
+  <section id="s2">
+    <h2>多臂老虎机与探索利用</h2>
+
+    <p><strong>直觉与动机</strong>：剥离状态转移后，单步决策的核心矛盾是<strong>探索（Exploration）与利用（Exploitation）</strong>：是持续拉动目前均值最高的拉杆，还是试探被尝试较少的拉杆以防错过真正最优臂？</p>
+
+    <div class="box def">
+      <p><strong><var>K</var>-臂老虎机</strong>：动作 <var>a</var> 的真价值 <var>q</var><sub>*</sub>(<var>a</var>) = 𝔼[<var>R<sub>t</sub></var> | <var>A<sub>t</sub></var>=<var>a</var>]，已选 <var>N<sub>t</sub></var>(<var>a</var>) 次后的样本均值为 <var>Q<sub>t</sub></var>(<var>a</var>)。</p>
+      <p><strong><var>ε</var>-贪心</strong>：以 1 − <var>ε</var> 选 argmax<sub><var>a</var></sub> <var>Q<sub>t</sub></var>(<var>a</var>)，以 <var>ε</var> 均匀随机探索。<strong>UCB1</strong>：先各试一次，之后选：</p>
+      <div class="math"><var>A<sub>t</sub></var> = argmax<sub><var>a</var></sub> [ <var>Q<sub>t</sub></var>(<var>a</var>) + <var>c</var> √(<span class="frac"><span>ln <var>t</var></span><span><var>N<sub>t</sub></var>(<var>a</var>)</span></span>) ]</div>
+    </div>
+
+    <h3>增量均值更新公式推导与 UCB1 置信界</h3>
+    <div class="box thm">
+      <p><strong>增量均值更新推导</strong>：设某臂前 <var>n</var> − 1 次平均值为 <var>Q</var><sub><var>n</var>−1</sub>，第 <var>n</var> 次观测到 <var>R<sub>n</sub></var>，则：</p>
+      <div class="math"><var>Q<sub>n</sub></var> = <span class="frac"><span>1</span><span><var>n</var></span></span> ( <var>R<sub>n</sub></var> + (<var>n</var> − 1)<var>Q</var><sub><var>n</var>−1</sub> ) = <var>Q</var><sub><var>n</var>−1</sub> + <span class="frac"><span>1</span><span><var>n</var></span></span> ( <var>R<sub>n</sub></var> − <var>Q</var><sub><var>n</var>−1</sub> )</div>
+      <p>这确立了 RL 通用更新模板：<code>新估计 = 旧估计 + 步长 × (目标 − 旧估计)</code>。至于 UCB1，由 Hoeffding 不等式，偏离真均值超过半径 <var>u</var> 的概率按 exp(−2<var>N<sub>t</sub></var>(<var>a</var>)<var>u</var><sup>2</sup>) 指数衰减；取置信半径与 √(ln <var>t</var> / <var>N<sub>t</sub></var>(<var>a</var>)) 成正比，即以乐观上界自动平衡均值与不确定性。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 2.1（单臂增量更新与 1000 步模拟对比）</strong>　（1）设 <var>Q</var><sub>0</sub> = 0，连续 4 次奖励为 [1.2, 0.6, 1.8, 1.0]，按增量公式依次得：<var>Q</var><sub>1</sub> = <strong>1.2000</strong>，<var>Q</var><sub>2</sub> = 1.2 + (0.6−1.2)/2 = <strong>0.9000</strong>，<var>Q</var><sub>3</sub> = 0.9 + (1.8−0.9)/3 = <strong>1.2000</strong>，<var>Q</var><sub>4</sub> = 1.2 + (1.0−1.2)/4 = <strong>1.1500</strong>。</p>
+      <p>（2）在真实均值 <var>q</var><sub>*</sub> = [0.2, −0.5, 1.4, 0.7, 1.0]（叠加 𝒩(0, 1) 噪声）的 5 臂测试床上跑 1000 步、重复 200 次（代码见下）：</p>
+    </div>
+
+<pre><code class="language-python">import numpy as np
+
+def run_bandit(n_arms=5, steps=1000, n_runs=200, seed=42):
+    rng = np.random.default_rng(seed)
+    true_q = np.array([0.2, -0.5, 1.4, 0.7, 1.0])
+    best_arm = int(np.argmax(true_q))
+    algos = ["greedy", "eps_0.1", "eps_0.01", "ucb1_c2"]
+    rewards = {k: np.zeros(steps) for k in algos}
+    opt_hits = {k: np.zeros(steps) for k in algos}
+
+    for _ in range(n_runs):
+        for algo in algos:
+            Q, N = np.zeros(n_arms), np.zeros(n_arms, dtype=int)
+            for t in range(1, steps + 1):
+                if algo == "greedy":
+                    a = int(rng.choice(np.flatnonzero(Q == np.max(Q))))
+                elif algo.startswith("eps_"):
+                    eps = float(algo.split("_")[1])
+                    a = int(rng.integers(n_arms)) if rng.random() &lt; eps else int(rng.choice(np.flatnonzero(Q == np.max(Q))))
+                else:
+                    untried = np.flatnonzero(N == 0)
+                    if len(untried) &gt; 0:
+                        a = int(untried[0])
+                    else:
+                        ucb = Q + 2.0 * np.sqrt(np.log(t) / N)
+                        a = int(rng.choice(np.flatnonzero(ucb == np.max(ucb))))
+                r = true_q[a] + rng.normal(0.0, 1.0)
+                N[a] += 1
+                Q[a] += (r - Q[a]) / N[a]
+                rewards[algo][t - 1] += r
+                if a == best_arm:
+                    opt_hits[algo][t - 1] += 1
+    return {k: (rewards[k] / n_runs, 100.0 * opt_hits[k] / n_runs) for k in algos}</code></pre>
+
+    <table>
+      <thead><tr><th>算法</th><th>1000 步全程平均奖励</th><th>末 100 步平均奖励</th><th>末 100 步最优臂选择率</th></tr></thead>
+      <tbody>
+        <tr><td>纯贪心（<var>ε</var> = 0）</td><td>0.9539</td><td>0.9661</td><td>34.00%</td></tr>
+        <tr><td><var>ε</var>-贪心（<var>ε</var> = 0.01）</td><td>1.1657</td><td>1.2524</td><td>70.80%</td></tr>
+        <tr><td><var>ε</var>-贪心（<var>ε</var> = 0.1）</td><td>1.2791</td><td>1.3210</td><td>91.82%</td></tr>
+        <tr><td>UCB1（<var>c</var> = 2）</td><td><strong>1.3091</strong></td><td><strong>1.3687</strong></td><td><strong>93.11%</strong></td></tr>
+      </tbody>
+    </table>
+
+    <div class="box warn">
+      <p><strong>常见误区：在非平稳环境里继续使用 1/<var>n</var> 递减步长</strong>。如果老虎机真均值会随时间漂移，1/<var>n</var> 会让后期步长趋零从而丧失追踪能力，此时应改用常数步长 <var>α</var> ∈ (0, 1)。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 3 章 ==================== -->
+  <section id="s3">
+    <h2>马尔可夫决策过程</h2>
+
+    <p><strong>直觉与动机</strong>：真实决策中，动作不仅带来即时奖励，还会把环境推进到新状态。马尔可夫决策过程（MDP）用五元组精确刻画“状态转移 + 动作决策 + 折扣收益”的闭环动力学。</p>
+
+    <div class="box def">
+      <p><strong>MDP 五元组 (𝒮, 𝒜, <var>P</var>, <var>R</var>, <var>γ</var>)</strong>：</p>
+      <ul>
+        <li>𝒮, 𝒜：有限状态空间与动作空间；<var>γ</var> ∈ [0, 1]：折扣因子。</li>
+        <li><var>P</var>(<var>s′</var> | <var>s</var>, <var>a</var>) = ℙ(<var>S</var><sub><var>t</var>+1</sub>=<var>s′</var> | <var>S<sub>t</sub></var>=<var>s</var>, <var>A<sub>t</sub></var>=<var>a</var>)：满足马尔可夫性的状态转移核，∑<sub><var>s′</var></sub> <var>P</var>(<var>s′</var>|<var>s</var>,<var>a</var>) = 1。</li>
+        <li><var>R</var>(<var>s</var>, <var>a</var>, <var>s′</var>)：单步奖励；策略 <var>π</var>(<var>a</var>|<var>s</var>) = ℙ(<var>A<sub>t</sub></var>=<var>a</var> | <var>S<sub>t</sub></var>=<var>s</var>) 为状态到动作的条件分布。</li>
+      </ul>
+    </div>
+
+    <div class="box thm">
+      <p><strong>折扣回报有界性</strong>：若 |<var>R<sub>t</sub></var>| ≤ <var>R</var><sub>max</sub> 且 0 ≤ <var>γ</var> &lt; 1，则无限视野回报 <var>G<sub>t</sub></var> 绝对收敛且满足 |<var>G<sub>t</sub></var>| ≤ <var>R</var><sub>max</sub> / (1 − <var>γ</var>)。同时给定策略 <var>π</var> 后，MDP 退化为一个诱导马尔可夫奖励过程，其转移阵为 <var>P<sup>π</sup></var>(<var>s′</var>|<var>s</var>) = ∑<sub><var>a</var></sub> <var>π</var>(<var>a</var>|<var>s</var>)<var>P</var>(<var>s′</var>|<var>s</var>,<var>a</var>)。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 3.1（三状态 MDP 的诱导奖励与转移矩阵）</strong>　设状态 <var>s</var><sub>0</sub>, <var>s</var><sub>1</sub>, <var>s</var><sub>2</sub>，动作 <var>a</var><sub>0</sub>, <var>a</var><sub>1</sub>，<var>γ</var> = 0.9：<br>
+      · <var>s</var><sub>0</sub>：<var>a</var><sub>0</sub> 以 0.5/0.5 到 <var>s</var><sub>0</sub>(奖1)/<var>s</var><sub>1</sub>(奖2)；<var>a</var><sub>1</sub> 以 0.8/0.2 到 <var>s</var><sub>1</sub>(奖0)/<var>s</var><sub>2</sub>(奖5)。<br>
+      · <var>s</var><sub>1</sub>：<var>a</var><sub>0</sub> 以 0.4/0.6 到 <var>s</var><sub>0</sub>(奖0)/<var>s</var><sub>2</sub>(奖3)；<var>a</var><sub>1</sub> 必到 <var>s</var><sub>2</sub>(奖4)。<br>
+      · <var>s</var><sub>2</sub>：<var>a</var><sub>0</sub> 必留 <var>s</var><sub>2</sub>(奖1)；<var>a</var><sub>1</sub> 必到 <var>s</var><sub>0</sub>(奖6)。</p>
+      <p><strong>解</strong>：在均匀随机策略 <var>π</var>(<var>a</var>|<var>s</var>) = 0.5 下，各状态期望即时奖励为：<br>
+      <var>r<sup>π</sup></var>(<var>s</var><sub>0</sub>) = 0.5×(0.5×1+0.5×2) + 0.5×(0.2×5) = <strong>1.25</strong>；<br>
+      <var>r<sup>π</sup></var>(<var>s</var><sub>1</sub>) = 0.5×(0.6×3) + 0.5×4 = <strong>2.90</strong>；<br>
+      <var>r<sup>π</sup></var>(<var>s</var><sub>2</sub>) = 0.5×1 + 0.5×6 = <strong>3.50</strong>。<br>
+      诱导转移阵 <var>P<sup>π</sup></var> 第 0 行为 [0.25, 0.65, 0.10]，第 1 行为 [0.20, 0.00, 0.80]，第 2 行为 [0.50, 0.00, 0.50]。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：混淆“观测”与“马尔可夫状态”</strong>。若当前观测缺失速度或历史上下文（如单帧游戏截图），转移将不再满足马尔可夫性（实质为 POMDP），工程中常通过堆叠历史帧或隐状态向量近似恢复。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 4 章 ==================== -->
+  <section id="s4">
+    <h2>价值函数与贝尔曼方程</h2>
+
+    <p><strong>直觉与动机</strong>：与其暴力枚举无限条未来轨迹，不如借助递归自洽性：一个状态的长期价值，等于“立刻拿到的奖励”加上“折现后的下一状态价值”。这就是贝尔曼方程。</p>
+
+    <div class="box def">
+      <p><strong>价值函数与最优价值函数</strong>：策略 <var>π</var> 下，<var>V<sup>π</sup></var>(<var>s</var>) = 𝔼<sub><var>π</var></sub>[<var>G<sub>t</sub></var>|<var>S<sub>t</sub></var>=<var>s</var>]，&nbsp;<var>Q<sup>π</sup></var>(<var>s</var>, <var>a</var>) = 𝔼<sub><var>π</var></sub>[<var>G<sub>t</sub></var>|<var>S<sub>t</sub></var>=<var>s</var>, <var>A<sub>t</sub></var>=<var>a</var>]。最优价值为 <var>V</var><sup>*</sup>(<var>s</var>) = max<sub><var>π</var></sub> <var>V<sup>π</sup></var>(<var>s</var>)，&nbsp;<var>Q</var><sup>*</sup>(<var>s</var>, <var>a</var>) = max<sub><var>π</var></sub> <var>Q<sup>π</sup></var>(<var>s</var>, <var>a</var>)。</p>
+    </div>
+
+    <h3>贝尔曼期望方程与最优方程推导</h3>
+    <p>将 <var>G<sub>t</sub></var> = <var>R</var><sub><var>t</var>+1</sub> + <var>γ G</var><sub><var>t</var>+1</sub> 代入条件期望并利用马尔可夫性，即得<strong>贝尔曼期望方程</strong>：</p>
+    <div class="math"><var>V<sup>π</sup></var>(<var>s</var>) = ∑<sub><var>a</var></sub> <var>π</var>(<var>a</var>|<var>s</var>) <var>Q<sup>π</sup></var>(<var>s</var>, <var>a</var>) = ∑<sub><var>a</var></sub> <var>π</var>(<var>a</var>|<var>s</var>) ∑<sub><var>s′</var></sub> <var>P</var>(<var>s′</var>|<var>s</var>,<var>a</var>) [ <var>R</var>(<var>s</var>,<var>a</var>,<var>s′</var>) + <var>γ V<sup>π</sup></var>(<var>s′</var>) ]</div>
+    <div class="math"><var>Q<sup>π</sup></var>(<var>s</var>, <var>a</var>) = ∑<sub><var>s′</var></sub> <var>P</var>(<var>s′</var>|<var>s</var>,<var>a</var>) [ <var>R</var>(<var>s</var>,<var>a</var>,<var>s′</var>) + <var>γ</var> ∑<sub><var>a′</var></sub> <var>π</var>(<var>a′</var>|<var>s′</var>) <var>Q<sup>π</sup></var>(<var>s′</var>, <var>a′</var>) ]</div>
+    <p>把策略求和替换为各状态独立取最大，得到非线性的<strong>贝尔曼最优方程</strong>：</p>
+    <div class="math"><var>V</var><sup>*</sup>(<var>s</var>) = max<sub><var>a</var></sub> ∑<sub><var>s′</var></sub> <var>P</var>(<var>s′</var>|<var>s</var>,<var>a</var>) [ <var>R</var>(<var>s</var>,<var>a</var>,<var>s′</var>) + <var>γ V</var><sup>*</sup>(<var>s′</var>) ], &nbsp;&nbsp; <var>Q</var><sup>*</sup>(<var>s</var>, <var>a</var>) = ∑<sub><var>s′</var></sub> <var>P</var>(<var>s′</var>|<var>s</var>,<var>a</var>) [ <var>R</var>(<var>s</var>,<var>a</var>,<var>s′</var>) + <var>γ</var> max<sub><var>a′</var></sub> <var>Q</var><sup>*</sup>(<var>s′</var>, <var>a′</var>) ]</div>
+
+    <div class="box thm">
+      <p><strong>闭式解与压缩映射唯一不动点</strong>：对固定策略 <var>π</var>，贝尔曼期望方程等价于线性方程组 <var>V<sup>π</sup></var> = <var>r<sup>π</sup></var> + <var>γ P<sup>π</sup> V<sup>π</sup></var>，当 <var>γ</var> &lt; 1 时有唯一矩阵解 <var>V<sup>π</sup></var> = (<var>I</var> − <var>γ P<sup>π</sup></var>)<sup>−1</sup> <var>r<sup>π</sup></var>。对贝尔曼最优算子 𝒯<sup>*</sup>，利用 |max <var>f</var> − max <var>g</var>| ≤ max |<var>f</var> − <var>g</var>| 与转移概率归一化条件可得：</p>
+      <div class="math">‖ 𝒯<sup>*</sup><var>U</var> − 𝒯<sup>*</sup><var>V</var> ‖<sub>∞</sub> ≤ <var>γ</var> ‖ <var>U</var> − <var>V</var> ‖<sub>∞</sub></div>
+      <p>由 Banach 不动点定理，𝒯<sup>*</sup> 在 <var>γ</var> &lt; 1 时为 <var>γ</var>-压缩映射，从任意初值出发迭代必收敛到唯一不动点 <var>V</var><sup>*</sup>。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 4.1（例题 3.1 的贝尔曼方程精确数值解）</strong>　对例题 3.1 的 3 状态 MDP（<var>γ</var> = 0.9）求解 (<var>I</var> − <var>γ P<sup>π</sup></var>)<var>V<sup>π</sup></var> = <var>r<sup>π</sup></var> 与最优价值：</p>
+      <table>
+        <thead><tr><th>状态</th><th>均匀策略 <var>V<sup>π</sup></var></th><th>均匀策略 <var>Q<sup>π</sup></var>(<var>a</var><sub>0</sub> / <var>a</var><sub>1</sub>)</th><th>最优 <var>V</var><sup>*</sup></th><th>最优 <var>Q</var><sup>*</sup>(<var>a</var><sub>0</sub> / <var>a</var><sub>1</sub>)</th><th>最优策略 <var>π</var><sup>*</sup></th></tr></thead>
+        <tbody>
+          <tr><td><var>s</var><sub>0</sub></td><td>24.6558</td><td>24.4951 / 24.8165</td><td><strong>34.7253</strong></td><td>34.0137 / 34.7253</td><td><var>a</var><sub>1</sub></td></tr>
+          <tr><td><var>s</var><sub>1</sub></td><td>26.4444</td><td>25.0058 / 27.8829</td><td><strong>37.5275</strong></td><td>34.4176 / 37.5275</td><td><var>a</var><sub>1</sub></td></tr>
+          <tr><td><var>s</var><sub>2</sub></td><td>26.5366</td><td>24.8829 / 28.1902</td><td><strong>37.2527</strong></td><td>34.5275 / 37.2527</td><td><var>a</var><sub>1</sub></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：以为拿到 <var>V</var><sup>*</sup> 就能在无模型下选动作</strong>。若未知环境转移 <var>P</var> 和奖励 <var>R</var>，仅凭 <var>V</var><sup>*</sup> 无法前瞻一步比较动作优劣；而拥有 <var>Q</var><sup>*</sup>(<var>s</var>,<var>a</var>) 则可直接 argmax<sub><var>a</var></sub> 决策。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 5 章 ==================== -->
+  <section id="s5">
+    <h2>动态规划：策略迭代与值迭代</h2>
+
+    <p><strong>直觉与动机</strong>：当环境模型 <var>P, R</var> 已知时，动态规划（DP）把贝尔曼方程直接转化为迭代更新：要么“评估收敛后再贪心改策略”（策略迭代），要么“每步评估时顺手直接取 max”（值迭代）。</p>
+
+    <div class="box def">
+      <p><strong>策略迭代与值迭代</strong>：策略迭代交替执行策略评估（收敛到 <var>V<sup>π</sup></var>）与贪心改进 <var>π′</var>(<var>s</var>) = argmax<sub><var>a</var></sub> <var>Q<sup>π</sup></var>(<var>s</var>,<var>a</var>)；值迭代直接迭代贝尔曼最优更新：</p>
+      <div class="math"><var>V</var><sub><var>k</var>+1</sub>(<var>s</var>) ← max<sub><var>a</var></sub> ∑<sub><var>s′</var></sub> <var>P</var>(<var>s′</var>|<var>s</var>,<var>a</var>) [ <var>R</var>(<var>s</var>,<var>a</var>,<var>s′</var>) + <var>γ V<sub>k</sub></var>(<var>s′</var>) ]</div>
+    </div>
+
+    <div class="box thm">
+      <p><strong>策略改进定理与证明</strong>：若对所有 <var>s</var> 均有 <var>Q<sup>π</sup></var>(<var>s</var>, <var>π′</var>(<var>s</var>)) ≥ <var>V<sup>π</sup></var>(<var>s</var>)，则必有 <var>V<sup>π′</sup></var>(<var>s</var>) ≥ <var>V<sup>π</sup></var>(<var>s</var>)。</p>
+      <p><strong>证明</strong>：反复将右侧 <var>V<sup>π</sup></var>(<var>S</var><sub>1</sub>) 替换为 ≤ <var>Q<sup>π</sup></var>(<var>S</var><sub>1</sub>, <var>π′</var>(<var>S</var><sub>1</sub>)) 并按 <var>π′</var> 展开：</p>
+      <div class="math"><var>V<sup>π</sup></var>(<var>s</var>) ≤ 𝔼<sub><var>π′</var></sub>[ <var>R</var><sub>1</sub> + <var>γ V<sup>π</sup></var>(<var>S</var><sub>1</sub>) | <var>s</var> ] ≤ 𝔼<sub><var>π′</var></sub>[ <var>R</var><sub>1</sub> + <var>γ R</var><sub>2</sub> + … + <var>γ<sup>k</sup> V<sup>π</sup></var>(<var>S<sub>k</sub></var>) | <var>s</var> ] → <var>V<sup>π′</sup></var>(<var>s</var>) (<var>k</var> → ∞)</div>
+      <p>有限确定性策略共 |𝒜|<sup>|𝒮|</sup> 个，故策略迭代必在有限轮内单调收敛到全局最优策略。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 5.1（3×3 网格世界手算前两轮值迭代 + Python 收敛表）</strong>　坐标 (0,0)–(2,2)，上下左右移动（撞墙停原地），<var>γ</var> = 0.9。(2,2) 为吸收终点（价值恒 0，步入奖 +10）；(1,1) 为危险格（步入奖 −5，不终止）；其余步奖 −1。初值 <var>V</var><sub>0</sub> ≡ 0。</p>
+      <p><strong>手算第 1 轮（<var>V</var><sub>1</sub>）</strong>：因 <var>V</var><sub>0</sub>=0，(1,2) 与 (2,1) 一步入终点得 <strong>10.0</strong>；其余 6 个非终点格避开 (1,1) 的最好单步奖励均为 <strong>−1.0</strong>。</p>
+      <p><strong>手算第 2 轮（<var>V</var><sub>2</sub>）</strong>：(1,2) 与 (2,1) 仍为 <strong>10.0</strong>；(0,2)、(1,1)、(2,0) 均可一步走到 10.0 邻格，得 −1 + 0.9×10 = <strong>8.0</strong>；(0,1)、(1,0)、(0,0) 避开 (1,1)（否则 −5 + 0.9×(−1) = −5.9）均得 −1 + 0.9×(−1) = <strong>−1.9</strong>。</p>
+    </div>
+
+<pre><code class="language-python">import numpy as np
+
+gamma = 0.9
+actions = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+V = np.zeros((3, 3))
+for k in range(1, 20):
+    V_new = np.zeros((3, 3))
+    for r in range(3):
+        for c in range(3):
+            if (r, c) == (2, 2):
+                continue
+            vals = []
+            for dr, dc in actions:
+                nr, nc = min(2, max(0, r + dr)), min(2, max(0, c + dc))
+                rew = 10.0 if (nr, nc) == (2, 2) else (-5.0 if (nr, nc) == (1, 1) else -1.0)
+                vals.append(rew + gamma * V[nr, nc])
+            V_new[r, c] = max(vals)
+    diff = np.max(np.abs(V_new - V))
+    V = V_new
+    if diff &lt; 1e-6:
+        break</code></pre>
+
+    <table>
+      <thead><tr><th>轮次</th><th>第 0 行</th><th>第 1 行</th><th>第 2 行</th><th>最大变化 Δ</th></tr></thead>
+      <tbody>
+        <tr><td><var>k</var>=1（手算一致）</td><td>[−1.00, −1.00, −1.00]</td><td>[−1.00, −1.00, 10.00]</td><td>[−1.00, 10.00, 0.00]</td><td>10.0000</td></tr>
+        <tr><td><var>k</var>=2（手算一致）</td><td>[−1.90, −1.90, 8.00]</td><td>[−1.90, 8.00, 10.00]</td><td>[8.00, 10.00, 0.00]</td><td>9.0000</td></tr>
+        <tr><td><var>k</var>=3</td><td>[−2.71, 6.20, 8.00]</td><td>[6.20, 8.00, 10.00]</td><td>[8.00, 10.00, 0.00]</td><td>8.1000</td></tr>
+        <tr><td><var>k</var>=4（收敛）</td><td>[4.58, 6.20, 8.00]</td><td>[6.20, 8.00, 10.00]</td><td>[8.00, 10.00, 0.00]</td><td>7.2900</td></tr>
+        <tr><td><var>k</var>=5（不动点）</td><td>[4.58, 6.20, 8.00]</td><td>[6.20, 8.00, 10.00]</td><td>[8.00, 10.00, 0.00]</td><td>0.0000</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box warn">
+      <p><strong>常见误区：动态规划必须遍历全部状态导致“维度灾难”</strong>。高维连续或超大规模离散问题中，全状态扫描不可行，需转向只沿实际采样轨迹更新的无模型学习。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 6 章 ==================== -->
+  <section id="s6">
+    <h2>蒙特卡洛方法与时序差分 TD(0)</h2>
+
+    <p><strong>直觉与动机</strong>：没有环境模型时，蒙特卡洛（MC）等整局结束拿真实回报 <var>G<sub>t</sub></var> 再更新；时序差分 TD(0) 则走一步就用“即时奖励 + 下一状态估值”立即更新，无需等到回合结束。</p>
+
+    <div class="box def">
+      <p><strong>首次访问 MC 与 TD(0)</strong>：设学习率 <var>α</var> ∈ (0, 1]，</p>
+      <div class="math">MC：<var>V</var>(<var>S<sub>t</sub></var>) ← <var>V</var>(<var>S<sub>t</sub></var>) + <var>α</var>[<var>G<sub>t</sub></var> − <var>V</var>(<var>S<sub>t</sub></var>)], &nbsp;&nbsp; TD(0)：<var>V</var>(<var>S<sub>t</sub></var>) ← <var>V</var>(<var>S<sub>t</sub></var>) + <var>α</var>[<var>R</var><sub><var>t</var>+1</sub> + <var>γ V</var>(<var>S</var><sub><var>t</var>+1</sub>) − <var>V</var>(<var>S<sub>t</sub></var>)]</div>
+      <p>其中 <var>δ<sub>t</sub></var> = <var>R</var><sub><var>t</var>+1</sub> + <var>γ V</var>(<var>S</var><sub><var>t</var>+1</sub>) − <var>V</var>(<var>S<sub>t</sub></var>) 称为 <strong>TD 误差</strong>。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>自举（Bootstrapping）与偏差—方差权衡</strong>：MC 使用完整采样 <var>G<sub>t</sub></var>，目标<strong>无偏</strong>但累加了整条轨迹随机性导致<strong>高方差</strong>；TD(0) 用现有估值 <var>V</var>(<var>S</var><sub><var>t</var>+1</sub>) 构造目标（即自举），瞬态阶段<strong>有偏</strong>，但只受单步随机性影响故<strong>方差极低</strong>，且充分利用马尔可夫结构实现更快收敛。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 6.1（5 状态随机游走：单轨迹手算与 100 次模拟对比）</strong>　链路 <var>T<sub>L</sub>—A—B—C—D—E—T<sub>R</sub></var>，从 <var>C</var> 出发每步 0.5 概率左/右移，进 <var>T<sub>R</sub></var> 奖 +1，其余奖 0，<var>γ</var> = 1。真值为 [1/6, 2/6, 3/6, 4/6, 5/6]。</p>
+      <p><strong>（1）单轨迹对比</strong>：设当前估值 <var>V</var>(<var>A..E</var>) = [0.2, 0.4, 0.5, 0.6, 0.8]（终态固定 0），<var>α</var> = 0.1，轨迹为 <var>C→D→C→D→E→T<sub>R</sub></var>。<br>
+      · <strong>首次访问 MC</strong>（<var>G</var>=1）：<var>V</var>(<var>C</var>)=<strong>0.5500</strong>, <var>V</var>(<var>D</var>)=<strong>0.6400</strong>, <var>V</var>(<var>E</var>)=<strong>0.8200</strong>。<br>
+      · <strong>TD(0) 逐拍更新</strong>：<br>
+      ① <var>C→D</var>：<var>δ</var>=0.6−0.5=+0.1000 ⇒ <var>V</var>(<var>C</var>)=<strong>0.5100</strong>；<br>
+      ② <var>D→C</var>：<var>δ</var>=0.51−0.6=−0.0900 ⇒ <var>V</var>(<var>D</var>)=<strong>0.5910</strong>；<br>
+      ③ <var>C→D</var>：<var>δ</var>=0.591−0.51=+0.0810 ⇒ <var>V</var>(<var>C</var>)=<strong>0.5181</strong>；<br>
+      ④ <var>D→E</var>：<var>δ</var>=0.8−0.591=+0.2090 ⇒ <var>V</var>(<var>D</var>)=<strong>0.6119</strong>；<br>
+      ⑤ <var>E→T<sub>R</sub></var>：<var>δ</var>=1−0.8=+0.2000 ⇒ <var>V</var>(<var>E</var>)=<strong>0.8200</strong>。</p>
+      <p><strong>（2）全从 0.5 出发、100 次模拟平均 RMSE</strong>：TD(0) 全面优于 MC：</p>
+      <table>
+        <thead><tr><th>方法与步长</th><th>10 回合平均 RMSE</th><th>100 回合平均 RMSE</th></tr></thead>
+        <tbody>
+          <tr><td>首次访问 MC（<var>α</var>=0.02 / 0.04）</td><td>0.2086 / 0.1882</td><td>0.0786 / 0.0608</td></tr>
+          <tr><td>TD(0)（<var>α</var>=0.05 / 0.10）</td><td>0.1747 / <strong>0.1283</strong></td><td><strong>0.0342</strong> / 0.0571</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：以为 TD(0) 的偏差在收敛后依然存在</strong>。在表格型且满足衰减步长条件时，TD(0) 以概率 1 收敛到精确无偏的 <var>V<sup>π</sup></var>；偏差只存在于未收敛前的学习瞬态。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 7 章 ==================== -->
+  <section id="s7">
+    <h2>同策略 SARSA 与异策略 Q-learning</h2>
+
+    <p><strong>直觉与动机</strong>：在无模型控制中，智能体需带探索（如 <var>ε</var>-贪心）地采样。<strong>同策略 SARSA</strong> 按实际要执行的含探索动作更新 <var>Q</var>；<strong>异策略 Q-learning</strong> 则直接按下一状态理论最大 <var>Q</var> 更新，分离“采样行为策略”与“评估目标策略”。</p>
+
+    <div class="box def">
+      <p><strong>SARSA 与 Q-learning 更新式</strong>：</p>
+      <div class="math">SARSA：<var>Q</var>(<var>S<sub>t</sub></var>,<var>A<sub>t</sub></var>) ← <var>Q</var>(<var>S<sub>t</sub></var>,<var>A<sub>t</sub></var>) + <var>α</var>[<var>R</var><sub><var>t</var>+1</sub> + <var>γ Q</var>(<var>S</var><sub><var>t</var>+1</sub>,<var>A</var><sub><var>t</var>+1</sub>) − <var>Q</var>(<var>S<sub>t</sub></var>,<var>A<sub>t</sub></var>)]</div>
+      <div class="math">Q-learning：<var>Q</var>(<var>S<sub>t</sub></var>,<var>A<sub>t</sub></var>) ← <var>Q</var>(<var>S<sub>t</sub></var>,<var>A<sub>t</sub></var>) + <var>α</var>[<var>R</var><sub><var>t</var>+1</sub> + <var>γ</var> max<sub><var>a′</var></sub> <var>Q</var>(<var>S</var><sub><var>t</var>+1</sub>,<var>a′</var>) − <var>Q</var>(<var>S<sub>t</sub></var>,<var>A<sub>t</sub></var>)]</div>
+    </div>
+
+    <div class="box thm">
+      <p><strong>最大化偏差（Maximization Bias）</strong>：由 Jensen 不等式，𝔼[max<sub><var>a</var></sub> <var>Q</var>(<var>s</var>,<var>a</var>)] ≥ max<sub><var>a</var></sub> 𝔼[<var>Q</var>(<var>s</var>,<var>a</var>)]。Q-learning 用同一套 <var>Q</var> 既挑动作又估值，会把正向估计噪声系统性放大为正偏差；Double Q-learning 通过交叉使用两套 <var>Q</var><sub>1</sub>, <var>Q</var><sub>2</sub> 解耦“选择”与“评估”以消除该偏差。</p>
+    </div>
+
+    <h3>悬崖行走（Cliff Walking）纯 Python 完整实现与实测对比</h3>
+    <p>4×12 网格：起点 (3,0)、终点 (3,11)、悬崖 (3,1)–(3,10)（坠崖奖 −100 并传回起点，普通步 −1，<var>γ</var>=1, <var>ε</var>=0.1, <var>α</var>=0.5，500 回合×50 次重复）：</p>
+
+<pre><code class="language-python">import random
+
+def cliff_step(state, action):
+    r, c = state
+    dr, dc = [(-1, 0), (1, 0), (0, -1), (0, 1)][action]
+    nr, nc = min(3, max(0, r + dr)), min(11, max(0, c + dc))
+    if nr == 3 and 1 &lt;= nc &lt;= 10:
+        return (3, 0), -100.0, False
+    if (nr, nc) == (3, 11):
+        return (3, 11), -1.0, True
+    return (nr, nc), -1.0, False
+
+def train_cliff(algo="sarsa", episodes=500, alpha=0.5, eps=0.1, gamma=1.0, seed=123):
+    rng = random.Random(seed)
+    Q = {(r, c): [0.0, 0.0, 0.0, 0.0] for r in range(4) for c in range(12)}
+    def eps_greedy(s):
+        if rng.random() &lt; eps:
+            return rng.randrange(4)
+        vals = Q[s]
+        m = max(vals)
+        return rng.choice([i for i, v in enumerate(vals) if v == m])
+    returns = []
+    for _ in range(episodes):
+        s = (3, 0)
+        a = eps_greedy(s) if algo == "sarsa" else None
+        total_r = 0.0
+        while True:
+            if algo == "qlearn":
+                a = eps_greedy(s)
+            ns, r, done = cliff_step(s, a)
+            total_r += r
+            if done:
+                Q[s][a] += alpha * (r - Q[s][a])
+                break
+            if algo == "sarsa":
+                na = eps_greedy(ns)
+                Q[s][a] += alpha * (r + gamma * Q[ns][na] - Q[s][a])
+                s, a = ns, na
+            else:
+                Q[s][a] += alpha * (r + gamma * max(Q[ns]) - Q[s][a])
+                s = ns
+        returns.append(total_r)
+    return Q, returns</code></pre>
+
+    <div class="box ex">
+      <p><strong>例题 7.1（悬崖行走实测数据与轨迹对比）</strong>　50 次重复实验结果如下：</p>
+      <table>
+        <thead><tr><th>算法</th><th>前 100 回合均回报</th><th>后 100 回合均回报</th><th>500 回合总均回报</th><th>贪心轨迹</th></tr></thead>
+        <tbody>
+          <tr><td>SARSA</td><td>−69.61</td><td><strong>−27.41</strong></td><td><strong>−35.84</strong></td><td>17 步安全上沿 (3,0)→…→(0,1)→…→(0,11)→(3,11)（回报 −17）</td></tr>
+          <tr><td>Q-learning</td><td>−79.77</td><td>−50.04</td><td>−55.02</td><td><strong>13 步贴崖最优</strong> (3,0)→(2,0)→…→(2,11)→(3,11)（回报 −13）</td></tr>
+        </tbody>
+      </table>
+      <p>SARSA 因计入训练期 10% 随机探索的坠崖风险而学得保守安全路线；Q-learning 学得理论最短最优路线，但在含探索的训练期不时坠崖导致训练均回报较低。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：以训练期均回报高低直接否定 Q-learning</strong>。部署时若切换为纯贪心策略（<var>ε</var>=0），Q-learning 的 −13 路径严格优于 SARSA 的 −17；若上线后仍无法避免随机扰动，则应选 SARSA。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 8 章 ==================== -->
+  <section id="s8">
+    <h2>函数逼近与 DQN</h2>
+
+    <p><strong>直觉与动机</strong>：面对图像或连续状态，表格无法枚举，必须引入参数化网络 <var>Q<sub>θ</sub></var>(<var>s</var>,<var>a</var>) 泛化。但神经网络、自举与异策略一旦结合，参数极易剧烈振荡乃至发散。</p>
+
+    <div class="box def">
+      <p><strong>致命三元组（The Deadly Triad）</strong>：当以下三要素同时存在时，价值迭代训练存在发散风险：① <strong>函数逼近</strong>（状态共享参数）；② <strong>自举</strong>（TD 目标依赖自身估计）；③ <strong>异策略训练</strong>（采样分布与目标策略分布不同）。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>DQN 稳定化双支柱</strong>：DQN 用<strong>半梯度 TD</strong> 更新 <var>θ</var> ← <var>θ</var> + <var>α</var>[<var>r</var> + <var>γ</var> max<sub><var>a′</var></sub> <var>Q</var><sub><var>θ</var><sup>−</sup></sub>(<var>s′</var>,<var>a′</var>) − <var>Q<sub>θ</sub></var>(<var>s</var>,<var>a</var>)]∇<sub><var>θ</var></sub><var>Q<sub>θ</sub></var>(<var>s</var>,<var>a</var>)，并靠两项核心机制缓解致命三元组：① <strong>经验回放（Replay Buffer）</strong>随机打散时序样本以恢复近似 i.i.d. 分布；② <strong>目标网络（Target Network <var>θ</var><sup>−</sup>）</strong>周期性冻结目标分支，防止“追逐移动靶”导致的自举正反馈放大。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 8.1（致命三元组 2 状态线性发散反例）</strong>　设两状态 <var>V<sub>w</sub></var>(<var>s</var><sub>1</sub>)=<var>w</var>, <var>V<sub>w</sub></var>(<var>s</var><sub>2</sub>)=2<var>w</var>，确定性转移 <var>s</var><sub>1</sub>→<var>s</var><sub>2</sub> 奖励 <var>r</var>=0, <var>γ</var>=0.9（真解 <var>w</var><sup>*</sup>=0）。异策略仅在 <var>s</var><sub>1</sub> 上用 <var>α</var>=0.2 做半梯度 TD 更新，初值 <var>w</var><sub>0</sub>=1.0。则 <var>δ</var> = 0 + 0.9(2<var>w</var>) − <var>w</var> = 0.8<var>w</var>，故 <var>w</var><sub><var>k</var>+1</sub> = 1.16<var>w<sub>k</sub></var>，前 5 步指数发散为：1.0000 → <strong>1.1600</strong> → <strong>1.3456</strong> → <strong>1.5609</strong> → <strong>1.8106</strong> → <strong>2.1003</strong>。</p>
+    </div>
+
+    <p>PyTorch 对照示例代码（<strong>需在安装 PyTorch 的环境运行</strong>）：</p>
+<pre><code class="language-python"># 需在安装 PyTorch 的环境运行
+import random
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+def dqn_step(q_net, target_net, optimizer, replay_buf, batch_size=64, gamma=0.99):
+    if len(replay_buf) &lt; batch_size:
+        return None
+    s, a, r, ns, done = zip(*random.sample(replay_buf, batch_size))
+    s = torch.tensor(s, dtype=torch.float32)
+    a = torch.tensor(a, dtype=torch.int64).unsqueeze(1)
+    r = torch.tensor(r, dtype=torch.float32).unsqueeze(1)
+    ns = torch.tensor(ns, dtype=torch.float32)
+    done = torch.tensor(done, dtype=torch.float32).unsqueeze(1)
+
+    q_pred = q_net(s).gather(1, a)
+    with torch.no_grad():  # 冻结目标网络梯度：半梯度更新
+        target = r + gamma * (1.0 - done) * target_net(ns).max(1, keepdim=True)[0]
+    loss = F.smooth_l1_loss(q_pred, target)
+    optimizer.zero_grad()
+    loss.backward()
+    nn.utils.clip_grad_norm_(q_net.parameters(), 10.0)
+    optimizer.step()
+    return float(loss.item())</code></pre>
+
+    <div class="box warn">
+      <p><strong>常见误区：终止状态漏乘 <var>(1 − done)</var> 或漏写 <var>torch.no_grad()</var></strong>。漏掉 <var>(1 − done)</var> 会使终态 Q 值无限自举膨胀；漏掉 <var>no_grad()</var> 则会误求残差全梯度，破坏半梯度稳定性。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 9 章 ==================== -->
+  <section id="s9">
+    <h2>策略梯度、REINFORCE 与 Actor-Critic</h2>
+
+    <p><strong>直觉与动机</strong>：在连续控制或大动作空间（如词表自回归生成）中，对 <var>Q</var> 求 argmax 极难实现。策略梯度直接参数化策略 <var>π<sub>θ</sub></var>(<var>a</var>|<var>s</var>) 并沿期望回报梯度上升：<var>θ</var> ← <var>θ</var> + <var>α</var>∇<sub><var>θ</var></sub><var>J</var>(<var>θ</var>)。</p>
+
+    <div class="box def">
+      <p><strong>策略优化目标</strong>：轨迹 <var>τ</var> 概率 <var>P<sub>θ</sub></var>(<var>τ</var>) = <var>μ</var>(<var>s</var><sub>0</sub>) ∏<sub><var>t</var>=0</sub><sup><var>T</var>−1</sup> <var>π<sub>θ</sub></var>(<var>a<sub>t</sub></var>|<var>s<sub>t</sub></var>)<var>P</var>(<var>s</var><sub><var>t</var>+1</sub>|<var>s<sub>t</sub></var>,<var>a<sub>t</sub></var>)，目标 <var>J</var>(<var>θ</var>) = 𝔼<sub><var>τ</var>~<var>P<sub>θ</sub></var></sub>[<var>R</var>(<var>τ</var>)]。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>定理 9.1（对数导数技巧与策略梯度定理）</strong>：∇<sub><var>θ</var></sub><var>J</var>(<var>θ</var>) = 𝔼<sub><var>π<sub>θ</sub></var></sub>[ ∑<sub><var>t</var>=0</sub><sup><var>T</var>−1</sup> ∇<sub><var>θ</var></sub> ln <var>π<sub>θ</sub></var>(<var>A<sub>t</sub></var>|<var>S<sub>t</sub></var>) · <var>G<sub>t</sub></var> ]。</p>
+      <p><strong>证明</strong>：利用 ∇<var>P<sub>θ</sub></var>(<var>τ</var>) = <var>P<sub>θ</sub></var>(<var>τ</var>)∇ ln <var>P<sub>θ</sub></var>(<var>τ</var>)，将梯度移入期望内部：</p>
+      <div class="math">∇<sub><var>θ</var></sub><var>J</var>(<var>θ</var>) = ∑<sub><var>τ</var></sub> <var>R</var>(<var>τ</var>) ∇<sub><var>θ</var></sub><var>P<sub>θ</sub></var>(<var>τ</var>) = 𝔼<sub><var>τ</var>~<var>P<sub>θ</sub></var></sub>[ <var>R</var>(<var>τ</var>) ∇<sub><var>θ</var></sub> ln <var>P<sub>θ</sub></var>(<var>τ</var>) ]</div>
+      <p>因 ln <var>P<sub>θ</sub></var>(<var>τ</var>) = ln <var>μ</var>(<var>s</var><sub>0</sub>) + ∑<sub><var>t</var></sub>[ln <var>π<sub>θ</sub></var>(<var>a<sub>t</sub></var>|<var>s<sub>t</sub></var>) + ln <var>P</var>(<var>s</var><sub><var>t</var>+1</sub>|<var>s<sub>t</sub></var>,<var>a<sub>t</sub></var>)]，与 <var>θ</var> 无关的环境转移项求导全消，得 ∇<sub><var>θ</var></sub> ln <var>P<sub>θ</sub></var>(<var>τ</var>) = ∑<sub><var>t</var></sub> ∇<sub><var>θ</var></sub> ln <var>π<sub>θ</sub></var>(<var>a<sub>t</sub></var>|<var>s<sub>t</sub></var>)。再由因果律去掉 <var>t</var> 之前的历史奖励（其对数导数条件期望为 0），即得未来回报 <var>G<sub>t</sub></var>（条件期望即 <var>Q<sup>π<sub>θ</sub></sup></var>(<var>S<sub>t</sub></var>,<var>A<sub>t</sub></var>)），无需对未知环境动力学求导。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>定理 9.2（状态基线 <var>b</var>(<var>s</var>) 的无偏性与降方差）</strong>：任意仅依赖状态 <var>s</var> 的基线 <var>b</var>(<var>s</var>) 满足：</p>
+      <div class="math">𝔼<sub><var>a</var>~<var>π<sub>θ</sub></var>(·|<var>s</var>)</sub>[ <var>b</var>(<var>s</var>) ∇<sub><var>θ</var></sub> ln <var>π<sub>θ</sub></var>(<var>a</var>|<var>s</var>) ] = <var>b</var>(<var>s</var>) ∑<sub><var>a</var></sub> <var>π<sub>θ</sub></var>(<var>a</var>|<var>s</var>) <span class="frac"><span>∇<sub><var>θ</var></sub><var>π<sub>θ</sub></var>(<var>a</var>|<var>s</var>)</span><span><var>π<sub>θ</sub></var>(<var>a</var>|<var>s</var>)</span></span> = <var>b</var>(<var>s</var>) ∇<sub><var>θ</var></sub>(∑<sub><var>a</var></sub> <var>π<sub>θ</sub></var>(<var>a</var>|<var>s</var>)) = <var>b</var>(<var>s</var>) ∇<sub><var>θ</var></sub> 1 = 0</div>
+      <p>故将 <var>G<sub>t</sub></var> 替换为 <var>G<sub>t</sub></var> − <var>b</var>(<var>S<sub>t</sub></var>) 严格保持期望梯度<strong>无偏</strong>。工程上常取 <var>b</var>(<var>s</var>) ≈ <var>V<sub>ϕ</sub></var>(<var>s</var>)，进一步用 Critic 的单步 TD 优势 <var>δ<sub>t</sub></var> = <var>R</var><sub><var>t</var>+1</sub> + <var>γ V<sub>ϕ</sub></var>(<var>S</var><sub><var>t</var>+1</sub>) − <var>V<sub>ϕ</sub></var>(<var>S<sub>t</sub></var>) 取代高方差 MC 回报，即为 <strong>Actor-Critic</strong>。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 9.1（基线降方差数值验证）</strong>　2 动作 softmax 策略，<var>θ</var>=[0, 0]（<var>π</var>=[0.5, 0.5]），奖励 <var>R</var>(<var>a</var><sub>0</sub>)=1, <var>R</var>(<var>a</var><sub>1</sub>)=3。∂ln <var>π</var>(<var>a</var>)/∂<var>θ</var><sub>0</sub> 在 <var>a</var><sub>0</sub> 时为 +0.5，在 <var>a</var><sub>1</sub> 时为 −0.5。<br>
+      · <strong>无基线（<var>b</var>=0）</strong>：样本梯度为 [+0.5, −1.5]，期望 = <strong>−0.5000</strong>，方差 = 0.5×1<sup>2</sup> + 0.5×(−1)<sup>2</sup> = <strong>1.0000</strong>。<br>
+      · <strong>均值基线（<var>b</var>=2）</strong>：样本梯度为 [(1−2)×0.5, (3−2)×(−0.5)] = [−0.5, −0.5]，期望仍为 <strong>−0.5000</strong>（无偏），方差降至 <strong>0.0000</strong>！</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：使用依赖动作的基线 <var>b</var>(<var>s</var>, <var>a</var>)</strong>。一旦基线含动作 <var>a</var>，∑<sub><var>a</var></sub> <var>b</var>(<var>s</var>,<var>a</var>)∇<var>π<sub>θ</sub></var>(<var>a</var>|<var>s</var>) 一般不再为零，会引入系统性梯度偏差。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 10 章 ==================== -->
+  <section id="s10">
+    <h2>PPO 裁剪目标与大模型对齐</h2>
+
+    <p><strong>直觉与动机</strong>：原生策略梯度步长稍大就会让策略瞬间崩塌；而 PPO 用简单的一阶裁剪限制每次更新幅度，成为控制与大语言模型 RLHF（基于人类反馈的强化学习）的主力算法；DPO 则更进一步绕开显式奖励模型与在线采样，直接用偏好对训练语言模型。</p>
+
+    <div class="box def">
+      <p><strong>PPO-Clip 目标函数</strong>：记概率比 <var>r<sub>t</sub></var>(<var>θ</var>) = <var>π<sub>θ</sub></var>(<var>a<sub>t</sub></var>|<var>s<sub>t</sub></var>) / <var>π</var><sub>old</sub>(<var>a<sub>t</sub></var>|<var>s<sub>t</sub></var>)，优势为 <var>Â<sub>t</sub></var>，裁剪半径 <var>ε</var> ∈ (0, 1)：</p>
+      <div class="math"><var>L</var><sup>CLIP</sup>(<var>θ</var>) = 𝔼<sub><var>t</var></sub>[ min( <var>r<sub>t</sub></var>(<var>θ</var>) <var>Â<sub>t</sub></var>, &nbsp; clip(<var>r<sub>t</sub></var>(<var>θ</var>), 1 − <var>ε</var>, 1 + <var>ε</var>) <var>Â<sub>t</sub></var> ) ]</div>
+    </div>
+
+    <h3>PPO 正负优势分段分析</h3>
+    <div class="box thm">
+      <p><strong>min 与 clip 的保守包络机理</strong>：</p>
+      <ul>
+        <li><strong><var>Â<sub>t</sub></var> &gt; 0（好动作，希望增大 <var>r<sub>t</sub></var>）</strong>：当 <var>r<sub>t</sub></var> ≤ 1 + <var>ε</var> 时，<var>L</var><sup>CLIP</sup> = <var>r<sub>t</sub>Â<sub>t</sub></var>；一旦 <var>r<sub>t</sub></var> &gt; 1 + <var>ε</var>，min 取常数 (1 + <var>ε</var>)<var>Â<sub>t</sub></var>，<strong>梯度截断为 0</strong>，阻止过度推高概率。</li>
+        <li><strong><var>Â<sub>t</sub></var> &lt; 0（坏动作，希望减小 <var>r<sub>t</sub></var>）</strong>：当 <var>r<sub>t</sub></var> ≥ 1 − <var>ε</var> 时，<var>L</var><sup>CLIP</sup> = <var>r<sub>t</sub>Â<sub>t</sub></var>；一旦 <var>r<sub>t</sub></var> &lt; 1 − <var>ε</var>，乘负数反转不等号后 min 取常数 (1 − <var>ε</var>)<var>Â<sub>t</sub></var>，<strong>梯度截断为 0</strong>，阻止把概率过度压零。注意若反方向跑过界（如好动作 <var>r<sub>t</sub></var> &lt; 1−<var>ε</var> 或坏动作 <var>r<sub>t</sub></var> &gt; 1+<var>ε</var>），min 保留 <var>r<sub>t</sub>Â<sub>t</sub></var>，允许非零梯度把策略拉回安全区。</li>
+      </ul>
+    </div>
+
+    <h3>RLHF（奖励模型 + KL 惩罚）与 DPO 的数学联系</h3>
+    <div class="box thm">
+      <p><strong>从 RLHF 闭式解推导 DPO</strong>：大模型对齐最大化奖励同时以 <var>β</var> 惩罚偏离参考模型 <var>π</var><sub>ref</sub> 的 KL 散度：</p>
+      <div class="math">max<sub><var>π<sub>θ</sub></var></sub> &nbsp; 𝔼<sub><var>x</var>~𝒟, <var>y</var>~<var>π<sub>θ</sub></var></sub>[ <var>r</var>(<var>x</var>, <var>y</var>) ] − <var>β</var> 𝔻<sub>KL</sub>( <var>π<sub>θ</sub></var>(·|<var>x</var>) ‖ <var>π</var><sub>ref</sub>(·|<var>x</var>) )</div>
+      <p>由拉格朗日变分法求得最优策略闭式解 <var>π</var><sup>*</sup>(<var>y</var>|<var>x</var>) = <var>π</var><sub>ref</sub>(<var>y</var>|<var>x</var>) exp(<var>r</var>(<var>x</var>,<var>y</var>)/<var>β</var>) / <var>Z</var>(<var>x</var>)。反解奖励函数得 <var>r</var>(<var>x</var>,<var>y</var>) = <var>β</var> ln(<var>π</var><sup>*</sup>(<var>y</var>|<var>x</var>)/<var>π</var><sub>ref</sub>(<var>y</var>|<var>x</var>)) + <var>β</var> ln <var>Z</var>(<var>x</var>)。代入人类偏好模型 ℙ(<var>y<sub>w</sub></var> ≻ <var>y<sub>l</sub></var> | <var>x</var>) = <var>σ</var>(<var>r</var>(<var>x</var>,<var>y<sub>w</sub></var>) − <var>r</var>(<var>x</var>,<var>y<sub>l</sub></var>)) 后，难算的配分函数 <var>β</var> ln <var>Z</var>(<var>x</var>) <strong>作差消去</strong>，直接得到纯监督形式的 <strong>DPO 损失</strong>：</p>
+      <div class="math">ℒ<sub>DPO</sub>(<var>θ</var>) = − 𝔼<sub>(<var>x</var>,<var>y<sub>w</sub></var>,<var>y<sub>l</sub></var>)</sub>[ ln <var>σ</var>( <var>β</var> ln <span class="frac"><span><var>π<sub>θ</sub></var>(<var>y<sub>w</sub></var>|<var>x</var>)</span><span><var>π</var><sub>ref</sub>(<var>y<sub>w</sub></var>|<var>x</var>)</span></span> − <var>β</var> ln <span class="frac"><span><var>π<sub>θ</sub></var>(<var>y<sub>l</sub></var>|<var>x</var>)</span><span><var>π</var><sub>ref</sub>(<var>y<sub>l</sub></var>|<var>x</var>)</span></span> ) ]</div>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 10.1（PPO 裁剪表与 DPO 损失计算）</strong>　（1）取 <var>ε</var>=0.2（区间 [0.8, 1.2]），对比 <var>Â</var>=+2.0 与 <var>Â</var>=−2.0 下的 <var>L</var><sup>CLIP</sup>：</p>
+      <table>
+        <thead><tr><th><var>r<sub>t</sub></var></th><th><var>Â</var>=+2.0：<var>r<sub>t</sub>Â</var> / clip·<var>Â</var> / <strong><var>L</var><sup>CLIP</sup></strong></th><th><var>Â</var>=−2.0：<var>r<sub>t</sub>Â</var> / clip·<var>Â</var> / <strong><var>L</var><sup>CLIP</sup></strong></th></tr></thead>
+        <tbody>
+          <tr><td>0.5</td><td>+1.00 / +1.60 / <strong>+1.00</strong>（未截断）</td><td>−1.00 / −1.60 / <strong>−1.60</strong>（已截断）</td></tr>
+          <tr><td>0.9</td><td>+1.80 / +1.80 / <strong>+1.80</strong></td><td>−1.80 / −1.80 / <strong>−1.80</strong></td></tr>
+          <tr><td>1.3</td><td>+2.60 / +2.40 / <strong>+2.40</strong>（已截断）</td><td>−2.60 / −2.40 / <strong>−2.60</strong>（未截断）</td></tr>
+        </tbody>
+      </table>
+      <p>（2）DPO 损失：设 <var>β</var>=0.1，隐式对数比 ln(<var>π<sub>θ</sub></var>(<var>y<sub>w</sub></var>)/<var>π</var><sub>ref</sub>(<var>y<sub>w</sub></var>))=+0.8、ln(<var>π<sub>θ</sub></var>(<var>y<sub>l</sub></var>)/<var>π</var><sub>ref</sub>(<var>y<sub>l</sub></var>))=−0.5，则隐式奖励差 = 0.080 − (−0.050) = <strong>0.130</strong>，损失 −ln <var>σ</var>(0.130) = <strong>0.6303</strong>。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：以为 DPO 无需参考模型或总能替代在线 PPO</strong>。DPO 仍须冻结一份 <var>π</var><sub>ref</sub> 计算对数概率比，且由于仅依赖静态离线偏好对，面对强烈分布偏移时常弱于在线采样迭代的 PPO / GRPO。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 习题与解答 ==================== -->
+  <section id="exercises">
+    <h2>习题与解答</h2>
+    <div class="exercises"><ol>
+      <li><strong>[基础 · s1]</strong> 某无限长任务每步恒获奖励 2，求 <var>γ</var>=0.8 与 <var>γ</var>=0.95 时的初始折扣回报 <var>G</var><sub>0</sub>。
+        <details class="sol"><summary>查看解答</summary><p>由无穷等比求和 <var>G</var><sub>0</sub> = 2/(1−<var>γ</var>)：<var>γ</var>=0.8 时得 2/0.2 = <strong>10</strong>；<var>γ</var>=0.95 时得 2/0.05 = <strong>40</strong>。</p></details></li>
+
+      <li><strong>[基础 · s2]</strong> 3 臂老虎机当前均值 <var>Q</var>=[1.0, 1.5, 1.2]，次数 <var>N</var>=[10, 2, 1]，总步数 <var>t</var>=13。用 UCB1（<var>c</var>=2，ln 13 ≈ 2.5649）选出下一臂。
+        <details class="sol"><summary>查看解答</summary><p>得分分别为 1.0+2√(2.5649/10)=<strong>2.0129</strong>、1.5+2√(2.5649/2)=<strong>3.7649</strong>、1.2+2√(2.5649/1)=<strong>4.4031</strong>，故选择<strong>臂 2</strong>。</p></details></li>
+
+      <li><strong>[基础 · s3/s4]</strong> 单状态单动作 MDP，必以概率 1 回到自身，步奖 3，<var>γ</var>=0.75，用贝尔曼方程求 <var>V</var>(<var>s</var>)。
+        <details class="sol"><summary>查看解答</summary><p><var>V</var>(<var>s</var>) = 3 + 0.75<var>V</var>(<var>s</var>) ⇒ 0.25<var>V</var>(<var>s</var>) = 3 ⇒ <var>V</var>(<var>s</var>) = <strong>12</strong>。</p></details></li>
+
+      <li><strong>[推导 · s4]</strong> 若把 MDP 所有奖励同时加上常数 <var>c</var>，无限视野折扣任务（<var>γ</var>&lt;1）与有终态无折扣任务（<var>γ</var>=1）的最优策略分别会改变吗？
+        <details class="sol"><summary>查看解答</summary><p>· <var>γ</var>&lt;1 无限视野：所有策略价值同时平移 <var>c</var>/(1−<var>γ</var>)，排序不变，<strong>最优策略不变</strong>。<br>· <var>γ</var>=1 有终态：总回报附加 <var>cT</var>（<var>T</var> 为步数），<var>c</var>&gt;0 诱使拖延、<var>c</var>&lt;0 诱使加速结束，<strong>最优策略一般会改变</strong>。</p></details></li>
+
+      <li><strong>[计算 · s5]</strong> 例题 5.1 的 3×3 网格若把危险格 (1,1) 惩罚从 −5 改为 −20，收敛后的 <var>V</var><sup>*</sup> 与最优策略是否变化？
+        <details class="sol"><summary>查看解答</summary><p><strong>不变</strong>。在惩罚 −5 时最优路径已全部绕开 (1,1)，加深惩罚只会让本就不会走的支线更差，不会改变任何格子的最优值与最优动作。</p></details></li>
+
+      <li><strong>[分析 · s6/s7]</strong> 在首次访问 MC、TD(0)、SARSA、Q-learning 中，哪些必须回合结束才更新？哪些使用自举？哪个是异策略控制？
+        <details class="sol"><summary>查看解答</summary><p>必须回合结束：<strong>首次访问 MC</strong>；使用自举：<strong>TD(0)、SARSA、Q-learning</strong>；异策略控制：<strong>Q-learning</strong>。</p></details></li>
+
+      <li><strong>[推导 · s8]</strong> 为什么 DQN 对目标分支加 <code>no_grad()</code>（半梯度），而不直接最小化贝尔曼残差的全梯度？
+        <details class="sol"><summary>查看解答</summary><p>全梯度需要交叉项 ∇<var>Q</var>(<var>s</var>)−<var>γ</var>∇<var>Q</var>(<var>s′</var>)，在随机转移中存在<strong>双采样偏差</strong>（同一状态动作需独立采样两次 <var>s′</var> 才无偏），且有限特征下常不如半梯度 TD 定点精确。</p></details></li>
+
+      <li><strong>[推导 · s9]</strong> 推导固定方差高斯策略 <var>π<sub>θ</sub></var>(<var>a</var>|<var>s</var>) = 𝒩(<var>μ<sub>θ</sub></var>(<var>s</var>), <var>σ</var><sup>2</sup>) 的对数梯度 ∇<sub><var>θ</var></sub> ln <var>π<sub>θ</sub></var>(<var>a</var>|<var>s</var>)。
+        <details class="sol"><summary>查看解答</summary><p>ln <var>π<sub>θ</sub></var> = −(<var>a</var>−<var>μ<sub>θ</sub></var>(<var>s</var>))<sup>2</sup>/(2<var>σ</var><sup>2</sup>) + 常数，求导得 ∇<sub><var>θ</var></sub> ln <var>π<sub>θ</sub></var>(<var>a</var>|<var>s</var>) = [(<var>a</var>−<var>μ<sub>θ</sub></var>(<var>s</var>))/<var>σ</var><sup>2</sup>] ∇<sub><var>θ</var></sub><var>μ<sub>θ</sub></var>(<var>s</var>)：正优势把均值拉向采样动作 <var>a</var>，负优势推离。</p></details></li>
+
+      <li><strong>[进阶 · s10]</strong> PPO 中 <var>π</var><sub>old</sub>=0.25, <var>π<sub>θ</sub></var>=0.35, <var>ε</var>=0.2。当 <var>Â</var>=+1.5 与 <var>Â</var>=−1.5 时，该样本对 <var>θ</var> 的梯度是否为零？
+        <details class="sol"><summary>查看解答</summary><p>概率比 <var>r<sub>t</sub></var> = 0.35/0.25 = 1.40 &gt; 1.20。<br>
+        · <var>Â</var>=+1.5 &gt; 0：min(2.10, 1.80) = 1.80 落在常数裁剪分支，<strong>梯度为 0</strong>；<br>
+        · <var>Â</var>=−1.5 &lt; 0：min(−2.10, −1.80) = −2.10 落在未裁剪分支 <var>r<sub>t</sub>Â</var>，<strong>梯度不为 0</strong>，仍需把坏动作过高的概率拉回。</p></details></li>
+    </ol></div>
+  </section>
+
+  <!-- ==================== 延伸阅读 ==================== -->
+  <section id="reading">
+    <h2>延伸阅读</h2>
+    <ul class="reading-list">
+      <li><a href="http://incompleteideas.net/book/the-book-2nd.html">Reinforcement Learning: An Introduction (2nd Edition) · Sutton &amp; Barto</a> — 强化学习经典奠基教材，系统覆盖老虎机、MDP、DP、MC/TD、致命三元组与策略梯度。</li>
+      <li><a href="https://web.stanford.edu/class/cs234/">Stanford CS234: Reinforcement Learning</a> — 斯坦福大学强化学习核心课程，深入讲授探索理论、样本复杂度与离线强化学习。</li>
+      <li><a href="https://rail.eecs.berkeley.edu/deeprlcourse/">UC Berkeley CS285: Deep Reinforcement Learning</a> — 伯克利深度强化学习研究生课程，详述 TRPO/PPO、Actor-Critic 与现代对齐方法。</li>
+    </ul>
+  </section>
+
+  <div class="summary-card">
+    <h2>本讲要点</h2>
+    <ul>
+      <li><strong>建模骨架</strong>：MDP 五元组与贝尔曼方程定义序贯最优性，<var>γ</var> &lt; 1 时贝尔曼算子为压缩映射，保证唯一不动点。</li>
+      <li><strong>预测与控制</strong>：TD(0) 借助单步自举大幅降低方差；同策略 SARSA 避险、异策略 Q-learning 逼近理想最优但须防最大化偏差。</li>
+      <li><strong>深度化与策略梯度</strong>：DQN 用回放池与目标网络缓解致命三元组；策略梯度借助对数导数与状态基线实现无偏降方差更新。</li>
+      <li><strong>决策对齐</strong>：PPO-Clip 限制单步更新包络；DPO 利用 RLHF 闭式解消去配分函数，将对齐化为直接偏好对比损失。</li>
+    </ul>
+  </div>
+
+  <div class="pager"><a href="/notes/">← 全部讲义</a><a href="/core/#course-rl">在学习路线中查看这门课 →</a></div>
+</main>
+<footer>拾光 · 计算机科学学习资料</footer>
+</body>
+</html>

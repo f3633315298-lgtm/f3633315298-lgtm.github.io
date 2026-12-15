@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN" data-sky="article">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>完整讲义总馆 · 拾光</title>
+<meta name="description" content="拾光自编的十二门核心中文课程讲义：包含直觉导引、严格推导、手算例题、实测通过的 Python/NumPy 代码与带完整解答的习题。">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/notes/notes.css">
+<link rel="stylesheet" href="/assets/celestial.css">
+</head>
+<body>
+<header><nav><a href="/">拾光</a><a href="/path/">登神之路</a><a href="/notes/" aria-current="page">完整讲义</a><a href="/roadmap/">四年学习地图</a><a href="/core/sequence/">课程指南</a></nav></header>
+<main class="notes">
+  <p class="crumb">拾光讲义 · 自编核心教材</p>
+  <h1>完整讲义总馆</h1>
+  <p class="lead">每一份都是可以直接在浏览器里从头读到尾的自编中文教材级讲义——有直觉、有严格推导、有手算到小数点的例题、有实测通过的 Python / NumPy 代码，也有带完整解答的阶梯习题。</p>
+  <p class="meta"><span><b>共收录</b>　12 门主干与方向课</span><span><b>数学公式</b>　纯原生排版，无需外网即可离线阅读</span><span><b>代码与算例</b>　全部数值均经 Python 3.14 + NumPy 核对</span></p>
+
+  <nav class="toc" aria-label="板块目录"><h2>板块索引</h2><ol>
+    <li><a href="#math-foundations">一、数理地基（3 门）</a></li>
+    <li><a href="#cs-core">二、计算机系统与核心算法（3 门）</a></li>
+    <li><a href="#ai-backbone">三、人工智能主干（2 门）</a></li>
+    <li><a href="#ai-frontiers">四、前沿方向与大模型系统（4 门）</a></li>
+    <li><a href="#how-to-read">如何读透一份讲义</a></li>
+  </ol></nav>
+
+  <section id="math-foundations">
+    <h2>一、数理地基</h2>
+    <p>所有机器学习与算法理解的起点。先把变化率、不确定性和最优化摸透，后面读任何模型论文都不会发虚。</p>
+    <ul class="shelf">
+      <li><a href="/notes/multivariable-calculus/">
+        <b>多元微积分与梯度</b>
+        <small>等高线与鞍面、偏导与全微分反例、最陡上升方向证明、计算图反向传播、Hessian 判别、拉格朗日乘数法、Jacobian 换元与 Softmax 数值梯度检验。</small>
+        <span class="badge warm">先修：单变量微积分 · 约 6 小时</span>
+      </a></li>
+      <li><a href="/notes/probability-information/">
+        <b>概率统计与信息论</b>
+        <small>贝叶斯低基础率算例、期望线性性、集中不等式（Markov/Chebyshev/Hoeffding）、MLE 与 MAP（L2 正则）、偏差—方差分解、熵、Gibbs 不等式与交叉熵。</small>
+        <span class="badge warm">先修：基础积分与线代 · 约 6 小时</span>
+      </a></li>
+      <li><a href="/notes/optimization/">
+        <b>最优化方法：凸优化与训练动力学</b>
+        <small>凸集与局部即全局证明、L-光滑与强凸收敛率、条件数震荡、牛顿法、拉格朗日对偶与 KKT、近端软阈值（L1 稀疏性）、SGD/Momentum/Adam 实测对比。</small>
+        <span class="badge warm">先修：多元微积分、线代 · 约 7 小时</span>
+      </a></li>
+    </ul>
+  </section>
+
+  <section id="cs-core">
+    <h2>二、计算机系统与核心算法</h2>
+    <p>人工智能不是悬在空中的公式。理解数据在缓存、页表和多线程中如何流动，以及如何为复杂问题设计正确且高效的算法，决定你能不能把系统真正跑起来。</p>
+    <ul class="shelf">
+      <li><a href="/notes/computer-systems/">
+        <b>计算机系统底层原理</b>
+        <small>补码溢出、IEEE 754 与大模型 FP16/BF16、栈帧与汇编、存储器层次、组相联 Cache 拆位手算、矩阵分块（Tiling）加速、虚拟内存页表与并发竞态。</small>
+        <span class="badge">先修：C 语言与指针 · 约 8 小时</span>
+      </a></li>
+      <li><a href="/notes/algorithms/">
+        <b>算法设计与分析</b>
+        <small>循环不变式、递归树与主定理、分治与快速选择、贪心交换论证、动态规划（背包/LCS/编辑距离重构）、Dijkstra 证明、Kruskal、摊还分析与 NP 近似。</small>
+        <span class="badge">先修：数据结构、离散数学 · 约 8 小时</span>
+      </a></li>
+      <li><a href="/notes/security/">
+        <b>信息安全与密码学基础</b>
+        <small>威胁模型、香农完美保密与分组密码模式、哈希生日界推导、手算 RSA 与 Diffie–Hellman、TLS 1.3、加盐慢哈希、内存/Web 防御及 ε-差分隐私。</small>
+        <span class="badge">先修：操作系统、网络基础 · 约 6 小时</span>
+      </a></li>
+    </ul>
+  </section>
+
+  <section id="ai-backbone">
+    <h2>三、人工智能主干</h2>
+    <p>从经典符号与概率推理的严谨框架，走到现代深度神经网络的端到端表示学习，补齐从“搜索问题”到“训练模型”的完整桥梁。</p>
+    <ul class="shelf">
+      <li><a href="/notes/ai-intro/">
+        <b>人工智能导论</b>
+        <small>PEAS 环境、BFS/UCS、A* 最优性证明与八数码实测、Alpha-Beta 剪枝手算、CSP 弧相容 AC-3、命题归结、贝叶斯网络推断与 MDP 值迭代。</small>
+        <span class="badge warm">先修：数据结构、概率基础 · 约 7 小时</span>
+      </a></li>
+      <li><a href="/notes/deep-learning/">
+        <b>深度学习原理与实现</b>
+        <small>XOR 不可分、Log-Sum-Exp 稳态、2-2-1 网络反向传播手算与 NumPy 复核、Xavier/He 方差推导、BatchNorm/LayerNorm、Dropout、CNN/ResNet、注意力与训练实战。</small>
+        <span class="badge warm">先修：多元微积分、Python · 约 8 小时</span>
+      </a></li>
+    </ul>
+  </section>
+
+  <section id="ai-frontiers">
+    <h2>四、前沿方向与大模型系统</h2>
+    <p>进入具体的研究与工程方向：看懂视觉、语言、强化学习与对齐的核心机制，最后直面 GPU 显存、带宽、KV Cache 与分布式并行的系统账本。</p>
+    <ul class="shelf">
+      <li><a href="/notes/computer-vision/">
+        <b>计算机视觉</b>
+        <small>色彩空间、5×5 Sobel 手算卷积与可分离核、Canny 与 Harris、针孔相机内参投影手算、卷积算力与感受野、IoU/NMS/mAP、语义分割、ViT 与评估陷阱。</small>
+        <span class="badge">先修：线代、深度学习 · 约 7 小时</span>
+      </a></li>
+      <li><a href="/notes/nlp/">
+        <b>自然语言处理与语言模型</b>
+        <small>齐普夫定律、BPE 分词手算与代码、n-gram 困惑度、Word2Vec、RNN 梯度消失、缩放点积注意力手算、Transformer 参数账本、温度/Top-k/Top-p 解码。</small>
+        <span class="badge">先修：概率、深度学习 · 约 8 小时</span>
+      </a></li>
+      <li><a href="/notes/reinforcement-learning/">
+        <b>强化学习与决策对齐</b>
+        <small>多臂老虎机 UCB、MDP 与贝尔曼方程、网格值迭代手算、TD(0)、悬崖行走 SARSA vs Q-learning、DQN 致命三元组、策略梯度基线证明、PPO 裁剪与 RLHF/DPO。</small>
+        <span class="badge">先修：概率、机器学习 · 约 8 小时</span>
+      </a></li>
+      <li><a href="/notes/ml-systems/">
+        <b>机器学习系统与大模型工程</b>
+        <small>75 行 NumPy 自动微分引擎、Roofline 与算术强度、在线 Softmax 与 FlashAttention 验证、INT8 量化、7B 训练 16Ψ 显存账本、KV Cache 精算与分布式并行。</small>
+        <span class="badge">先修：计算机系统、深度学习 · 约 8 小时</span>
+      </a></li>
+    </ul>
+  </section>
+
+  <section id="how-to-read">
+    <h2>如何读透一份讲义</h2>
+    <ol>
+      <li><strong>不要只用眼睛看例题</strong>：遮住例题的“解”和代码输出，自己拿草稿纸算一遍，哪怕卡在某一步，这一步就是你真正的知识缺口。</li>
+      <li><strong>把代码敲进本地 Python 跑一遍</strong>：全部讲义里的数值都附带可运行的纯 Python / NumPy 代码。改一下输入参数或学习率，看输出怎么变。</li>
+      <li><strong>做完再点开“查看解答”</strong>：每份讲义最后有 8–10 道由易到难的习题，先独立写出推导或代码，再折叠核对答案。</li>
+      <li><strong>连回完整培养路径</strong>：每份讲义解决一门核心课的深度理解；若需要看它在四年培养计划中的位置、外部公开教材与必做课程项目，请打开 <a href="/path/">登神之路</a> 或 <a href="/roadmap/">四年学习地图</a>。</li>
+    </ol>
+  </section>
+
+  <div class="summary-card"><h2>全站学习入口联动</h2><ul>
+    <li><a href="/path/" style="color:#f0c58f">登神之路 · 七重天修炼总纲</a>：对照 MIT / CMU / Stanford / Berkeley / 清北等校培养方案与十大硬核实验。</li>
+    <li><a href="/roadmap/" style="color:#f0c58f">人工智能 · 四年学习地图</a>：按大一到大四八个学期排好的课程推进路线。</li>
+    <li><a href="/core/sequence/" style="color:#f0c58f">课程指南 · 按顺序学习</a>：47 门细分课程、课节清单、经典论文与学习进度追踪。</li>
+    <li><a href="/core/books/" style="color:#f0c58f">开放教材书架</a> 与 <a href="/library/" style="color:#f0c58f">2,170 份资料检索</a>：直达中外公开课讲义与免费原版教材。</li>
+  </ul></div>
+  <div class="pager"><a href="/">← 返回拾光首页</a><a href="/path/">前往登神之路 →</a></div>
+</main>
+<footer>拾光 · 计算机科学学习资料</footer>
+</body>
+</html>

@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="zh-CN" data-sky="article">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>多元微积分与梯度 · 完整讲义 · 拾光</title>
+<meta name="description" content="面向计算机与机器学习学习者的多元微积分完整讲义：贯通等高线几何、全微分、梯度、Jacobian 反向传播、Hessian 判别、拉格朗日乘数法、多重积分换元，直达最小二乘与 Softmax 交叉熵梯度手算与 NumPy 验证。">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/notes/notes.css">
+<link rel="stylesheet" href="/assets/celestial.css">
+</head>
+<body>
+<header><nav><a href="/">拾光</a><a href="/path/">登神之路</a><a href="/notes/">完整讲义</a><a href="/roadmap/">四年学习地图</a><a href="/core/sequence/">课程指南</a></nav></header>
+<main class="notes">
+  <p class="crumb">拾光讲义 · 数学基础</p>
+  <h1>多元微积分与梯度</h1>
+  <p class="lead">把一元微积分的“局部线性近似”推广到高维空间：看懂等高线与曲面地形，掌握梯度、Jacobian、Hessian 与反向传播的统一几何与代数图像。</p>
+  <p class="meta"><span><b>先修</b>　一元微积分、线性代数基础</span><span><b>建议用时</b>　12–16 小时</span><span><b>学完你能</b>　手算计算图梯度、用 Hessian 判别驻点与凸性、建立约束优化与换元积分直觉</span></p>
+
+  <nav class="toc" aria-label="本讲义目录"><h2>目录</h2><ol>
+    <li><a href="#s1">函数、等高线与鞍面几何直观</a></li>
+    <li><a href="#s2">偏导数与全微分</a></li>
+    <li><a href="#s3">梯度与方向导数</a></li>
+    <li><a href="#s4">链式法则、Jacobian 矩阵与反向传播</a></li>
+    <li><a href="#s5">二阶泰勒展开与 Hessian 矩阵</a></li>
+    <li><a href="#s6">无约束极值、鞍点与正定性判别</a></li>
+    <li><a href="#s7">拉格朗日乘数法</a></li>
+    <li><a href="#s8">多重积分、换元法与 Jacobian 行列式</a></li>
+    <li><a href="#s9">通向机器学习：最小二乘与 Softmax 交叉熵</a></li>
+    <li><a href="#exercises">习题与解答</a></li>
+    <li><a href="#reading">延伸阅读</a></li>
+  </ol></nav>
+
+  <section id="s1">
+    <h2>函数、等高线与鞍面几何直观</h2>
+    <p>在一元微积分中，函数 y = f(x) 是一条平面曲线；扩展到高维输入 <b>x</b> = (<var>x</var><sub>1</sub>, …, <var>x</var><sub>n</sub>)<sup>T</sup> ∈ ℝ<sup>n</sup> 后，机器学习中的损失函数、物理场势能本质上都是把“高维输入点”映射成“标量高度”。人眼无法画出四维以上的图像，但二元函数 z = f(x, y) 提供了最直观的实验室：<strong>三维曲面图</strong>把输出看作地形海拔，<strong>等高线图</strong>则把地形按固定海拔投影到平面。梯度下降的每一步，本质上就是在等高线地图上沿垂直等高线的方向下坡。</p>
+
+    <div class="box def">
+      <p><strong>多元函数与水平集</strong>：设 D ⊆ ℝ<sup>n</sup>，映射 f : D → ℝ 称为 n 元实值函数。对常数 c ∈ ℝ，集合</p>
+      <div class="math"><var>L</var><sub><var>c</var></sub> = { <b><var>x</var></b> ∈ D | f(<b><var>x</var></b>) = c }</div>
+      <p>称为 f 对应水平 c 的<strong>水平集</strong>。n = 2 时称为<strong>等高线</strong>，n = 3 时称为<strong>等值面</strong>。</p>
+    </div>
+
+    <p>三种局部地形模型几乎概括了优化算法面对的所有几何结构：</p>
+    <ul>
+      <li><strong>椭圆抛物面（碗底）</strong>：f(x, y) = <var>x</var><sup>2</sup> + 4<var>y</var><sup>2</sup>。等高线为同心椭圆 <var>x</var><sup>2</sup> + 4<var>y</var><sup>2</sup> = c。y 方向等高线更密，说明沿 y 轴坡度更陡——这正是病态条件数导致梯度下降在狭长山谷来回震荡的根源。</li>
+      <li><strong>双曲抛物面（马鞍面）</strong>：g(x, y) = <var>x</var><sup>2</sup> − <var>y</var><sup>2</sup>。固定 y = 0 时沿 x 轴是向上开口的抛物线，固定 x = 0 时沿 y 轴却是向下开口的抛物线。原点既是谷底又是山脊。</li>
+      <li><strong>线性函数（倾斜平面）</strong>：h(x, y) = ax + by + d。等高线是等距平行直线，任何光滑曲面局部充分放大后都逼近这样一个切平面。</li>
+    </ul>
+
+    <div class="box thm">
+      <p><strong>切片与等高线互补读图法</strong>：双曲抛物面 g(x, y) = <var>x</var><sup>2</sup> − <var>y</var><sup>2</sup> 的等高线在 c = 0 处退化为两条交叉直线 y = ±x，两侧象限正负交替。等高线在驻点附近“交叉”，正是鞍点的几何标志。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 1（切片斜率与切平面方程）</strong>　设 f(x, y) = <var>x</var><sup>2</sup> + 2xy − <var>y</var><sup>2</sup>。求点 P(1, 2) 处的函数值、等高线方程及切平面方程。</p>
+      <p><strong>解</strong>：代入得 f(1, 2) = 1 + 4 − 4 = 1，过该点的等高线为 <var>x</var><sup>2</sup> + 2xy − <var>y</var><sup>2</sup> = 1。分别做坐标切片：</p>
+      <ul>
+        <li>固定 y = 2，得切片 z(x) = <var>x</var><sup>2</sup> + 4x − 4，在 x = 1 处斜率 <var>f</var><sub>x</sub>(1, 2) = (2x + 4)|<sub>x=1</sub> = 6。</li>
+        <li>固定 x = 1，得切片 z(y) = 1 + 2y − <var>y</var><sup>2</sup>，在 y = 2 处斜率 <var>f</var><sub>y</sub>(1, 2) = (2 − 2y)|<sub>y=2</sub> = −2。</li>
+      </ul>
+      <p>由点 (1, 2, 1) 与两条切线张成的切平面为：</p>
+      <div class="math">z = 1 + 6(x − 1) − 2(y − 2) = 6x − 2y − 1</div>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：混淆“等高线密集”与“函数值大”</strong>。等高线疏密反映的是<strong>坡度大小（变化率）</strong>而非海拔高度；此外，只看 x、y 两条轴切片都呈上升或下降，也不能断定该点就是极值，必须考察包括斜方向在内的所有方向。</p>
+    </div>
+  </section>
+
+  <section id="s2">
+    <h2>偏导数与全微分</h2>
+    <p>求偏导数时，我们冻结其余坐标，只让一个变量变化，从而把多元求导降维成一元求导。但这里有一个核心问题：<strong>只知道两条坐标轴的斜率，足以保证局部存在一个贴合所有方向的切平面吗？</strong>在一元微积分里“可导等价于可微”，但在多元函数里，偏导数存在只是可微的必要条件，远非充分条件。</p>
+
+    <div class="box def">
+      <p><strong>偏导数</strong>：若极限存在，则称 f 在内点 <b>a</b> 处关于第 i 个分量的<strong>偏导数</strong>为：</p>
+      <div class="math"><span class="frac"><span>∂f</span><span>∂<var>x</var><sub>i</sub></span></span>(<b>a</b>) = lim<sub>h→0</sub> <span class="frac"><span>f(<b>a</b> + h<b>e</b><sub>i</sub>) − f(<b>a</b>)</span><span>h</span></span></div>
+    </div>
+
+    <div class="box def">
+      <p><strong>全微分（可微性）</strong>：称 f 在内点 <b>a</b> 处<strong>可微</strong>，若存在行向量 <b>L</b> ∈ ℝ<sup>1×n</sup>，使得当增量 <b>h</b> → <b>0</b> 时，线性近似误差是步长 ‖<b>h</b>‖<sub>2</sub> 的高阶无穷小：</p>
+      <div class="math">lim<sub><b>h</b>→<b>0</b></sub> <span class="frac"><span>| f(<b>a</b> + <b>h</b>) − f(<b>a</b>) − <b>L</b><b>h</b> |</span><span>‖<b>h</b>‖<sub>2</sub></span></span> = 0</div>
+      <p>此时 df(<b>a</b>)[<b>h</b>] = <b>L</b><b>h</b> 称为全微分，且 <b>L</b> 必唯一等于偏导数行向量 [∂f/∂<var>x</var><sub>1</sub>, …, ∂f/∂<var>x</var><sub>n</sub>]。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>可微性的逻辑关系与 C<sup>1</sup> 充分条件</strong>：</p>
+      <ul>
+        <li><strong>可微 ⇒ 连续且偏导数存在</strong>：取 <b>h</b> = t<b>e</b><sub>i</sub> 即得偏导数等于 <var>L</var><sub>i</sub>；由 |f(<b>a</b>+<b>h</b>) − f(<b>a</b>)| ≤ ‖<b>L</b>‖‖<b>h</b>‖ + o(‖<b>h</b>‖) → 0 知必连续。</li>
+        <li><strong>偏导存在 ⇏ 可微（甚至不保证连续）</strong>。</li>
+        <li><strong>充分条件（C<sup>1</sup>）</strong>：若 f 的所有偏导数在 <b>a</b> 邻域内存在且在 <b>a</b> 处<strong>连续</strong>，则 f 在 <b>a</b> 处必可微。证明思路是用折线逐坐标逼近 <b>a</b> + <b>h</b>，每段用一元拉格朗日中值定理，再利用偏导连续性把中值误差收束为 o(‖<b>h</b>‖)。</li>
+      </ul>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 2（反例验证：连续且偏导存在，仍不可微）</strong>　基础反例 f(x, y) = xy/(<var>x</var><sup>2</sup>+<var>y</var><sup>2</sup>)（原点取 0）沿坐标轴偏导均为 0，但沿 y = x 趋于 1/2，在原点不连续。更进一步，考察如下<strong>在原点连续</strong>的函数：</p>
+      <div class="math">g(x, y) = { <span class="frac"><span><var>x</var><sup>2</sup>y</span><span><var>x</var><sup>2</sup> + <var>y</var><sup>2</sup></span></span> (<var>x</var><sup>2</sup> + <var>y</var><sup>2</sup> ≠ 0); &nbsp; 0 (x = y = 0) }</div>
+      <p><strong>验证</strong>：(1) 因 |<var>x</var><sup>2</sup>/(<var>x</var><sup>2</sup>+<var>y</var><sup>2</sup>)| ≤ 1，有 |g(x, y)| ≤ |y| → 0，故 g 在原点<strong>连续</strong>；(2) 沿两坐标轴 g(x, 0) ≡ 0, g(0, y) ≡ 0，故 <var>g</var><sub>x</sub>(0, 0) = <var>g</var><sub>y</sub>(0, 0) = 0；(3) 若可微，则线性主部 <b>L</b><b>h</b> = 0。现沿直线 <b>h</b> = (t, t)（t &gt; 0）检验全微分极限：</p>
+      <div class="math">lim<sub>t→0<sup>+</sup></sub> <span class="frac"><span>| g(t, t) − 0 |</span><span>√(<var>t</var><sup>2</sup> + <var>t</var><sup>2</sup>)</span></span> = lim<sub>t→0<sup>+</sup></sub> <span class="frac"><span><var>t</var><sup>3</sup> / (2<var>t</var><sup>2</sup>)</span><span>√2 t</span></span> = <span class="frac"><span>1</span><span>2√2</span></span> ≈ 0.3536 ≠ 0</div>
+      <p>误差与步长同阶而非高阶无穷小，曲面沿对角线折出了棱线，因此 g 在 (0, 0) <strong>不可微</strong>。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 3（全微分一阶近似）</strong>　用全微分估算 f(1.02, 0.98)，其中 f(x, y) = √(<var>x</var><sup>2</sup> + 3<var>y</var><sup>2</sup>)。</p>
+      <p><strong>解</strong>：取基准点 (1, 1)，f(1, 1) = √4 = 2，Δx = 0.02，Δy = −0.02。函数在 (1, 1) 附近 C<sup>1</sup> 可微，偏导数为 <var>f</var><sub>x</sub>(1, 1) = 1/2 = 0.5，<var>f</var><sub>y</sub>(1, 1) = 3/2 = 1.5。于是</p>
+      <div class="math">df = 0.5 × 0.02 + 1.5 × (−0.02) = −0.02 ⇒ f(1.02, 0.98) ≈ 2 − 0.02 = 1.980000</div>
+      <p>直接计算真值 √3.9216 ≈ 1.980303，绝对误差仅 3.03 × 10<sup>−4</sup>。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：偏导数全存在或全为零就以为局部光滑平坦</strong>。在不可微点上，偏导数只能反映十字坐标轴上的切线，完全控制不住斜方向的折叠；只有可微性成立，切平面近似才对所有方向一致有效。</p>
+    </div>
+  </section>
+
+  <section id="s3">
+    <h2>梯度与方向导数</h2>
+    <p>当函数可微时，任意单位方向 <b>u</b> 上的变化率都可以写成偏导数与方向分量的内积。把一阶偏导数排成一个列向量，就是贯穿整个机器学习优化的<strong>梯度</strong>。</p>
+
+    <div class="box def">
+      <p><strong>方向导数与梯度</strong>：设 <b>u</b> ∈ ℝ<sup>n</sup> 为单位向量（‖<b>u</b>‖<sub>2</sub> = 1）。f 在 <b>a</b> 处沿方向 <b>u</b> 的<strong>方向导数</strong>与<strong>梯度</strong>分别定义为：</p>
+      <div class="math"><var>D</var><sub><b>u</b></sub>f(<b>a</b>) = lim<sub>t→0</sub> <span class="frac"><span>f(<b>a</b> + t<b>u</b>) − f(<b>a</b>)</span><span>t</span></span>, &nbsp;&nbsp; ∇f(<b>a</b>) = ( <span class="frac"><span>∂f</span><span>∂<var>x</var><sub>1</sub></span></span>(<b>a</b>), …, <span class="frac"><span>∂f</span><span>∂<var>x</var><sub>n</sub></span></span>(<b>a</b>) )<sup>T</sup> ∈ ℝ<sup>n</sup></div>
+    </div>
+
+    <div class="box thm">
+      <p><strong>梯度指向最陡上升方向（严格证明）</strong>：若 f 在 <b>a</b> 处可微，令 <b>h</b> = t<b>u</b> 代入全微分定义 f(<b>a</b> + t<b>u</b>) − f(<b>a</b>) = ∇f(<b>a</b>)<sup>T</sup>(t<b>u</b>) + o(|t|)，除以 t 取极限 t → 0，得：</p>
+      <div class="math"><var>D</var><sub><b>u</b></sub>f(<b>a</b>) = ∇f(<b>a</b>) · <b>u</b> = ‖∇f(<b>a</b>)‖<sub>2</sub> ‖<b>u</b>‖<sub>2</sub> cos θ = ‖∇f(<b>a</b>)‖<sub>2</sub> cos θ</div>
+      <p>其中 θ 为 ∇f(<b>a</b>) 与 <b>u</b> 的夹角。假设 ∇f(<b>a</b>) ≠ <b>0</b>，由 Cauchy–Schwarz 不等式：</p>
+      <ul>
+        <li>θ = 0（<b>u</b> = ∇f(<b>a</b>)/‖∇f(<b>a</b>)‖<sub>2</sub>）时，方向导数达最大值 ‖∇f(<b>a</b>)‖<sub>2</sub> ⇒ <strong>梯度指向最陡上升方向</strong>；</li>
+        <li>θ = π（<b>u</b> = −∇f(<b>a</b>)/‖∇f(<b>a</b>)‖<sub>2</sub>）时，达最小值 −‖∇f(<b>a</b>)‖<sub>2</sub> ⇒ <strong>负梯度指向最陡下降方向</strong>；</li>
+        <li>θ = π/2（<b>u</b> ⊥ ∇f(<b>a</b>)）时，方向导数为 0 ⇒ <strong>梯度处处垂直于等高线（或等值面）</strong>。</li>
+      </ul>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 4（计算方向导数与最陡上升速率）</strong>　设 f(x, y, z) = <var>x</var><sup>2</sup>y − y<var>z</var><sup>3</sup>，求在点 P(2, −1, 1) 处沿向量 <b>v</b> = (1, 2, −2)<sup>T</sup> 方向的方向导数及最大上升速率。</p>
+      <p><strong>解</strong>：先求梯度 ∇f(x, y, z) = (2xy, <var>x</var><sup>2</sup> − <var>z</var><sup>3</sup>, −3y<var>z</var><sup>2</sup>)<sup>T</sup>，代入 P(2, −1, 1) 得 ∇f(P) = (−4, 3, 3)<sup>T</sup>。再把 <b>v</b> 单位化：‖<b>v</b>‖<sub>2</sub> = √(1 + 4 + 4) = 3，故 <b>u</b> = (1/3, 2/3, −2/3)<sup>T</sup>。内积给出方向导数：</p>
+      <div class="math"><var>D</var><sub><b>u</b></sub>f(P) = (−4)·<span class="frac"><span>1</span><span>3</span></span> + 3·<span class="frac"><span>2</span><span>3</span></span> + 3·(−<span class="frac"><span>2</span><span>3</span></span>) = −<span class="frac"><span>4</span><span>3</span></span> ≈ −1.3333</div>
+      <p>最陡上升单位方向为 (−4, 3, 3)<sup>T</sup>/√34，最大变化率为 ‖∇f(P)‖<sub>2</sub> = √(16 + 9 + 9) = √34 ≈ 5.8310。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：方向向量忘记归一化，或混淆“输入空间梯度”与“图像曲面法向量”</strong>。算方向导数前必须除以 ‖<b>v</b>‖<sub>2</sub>；另外，二元函数梯度 (<var>f</var><sub>x</sub>, <var>f</var><sub>y</sub>)<sup>T</sup> 在二维输入平面内垂直于等高线，而三维曲面 z = f(x, y) 的法向量是 (<var>f</var><sub>x</sub>, <var>f</var><sub>y</sub>, −1)<sup>T</sup>，维度不同不可混用。</p>
+    </div>
+  </section>
+
+  <section id="s4">
+    <h2>链式法则、Jacobian 矩阵与反向传播</h2>
+    <p>深度神经网络把输入向量逐层映射为隐藏向量，最终汇聚成标量损失 L。对于一般向量值映射 <b>f</b> : ℝ<sup>n</sup> → ℝ<sup>m</sup>，把所有偏导数按“行对应输出、列对应输入”排列，就得到 <strong>Jacobian 矩阵</strong>——高维世界里最通用的导数表示。</p>
+
+    <div class="box def">
+      <p><strong>Jacobian 矩阵</strong>：设 <b>f</b>(<b>x</b>) = (<var>f</var><sub>1</sub>(<b>x</b>), …, <var>f</var><sub>m</sub>(<b>x</b>))<sup>T</sup> ∈ ℝ<sup>m</sup> 在 <b>x</b> ∈ ℝ<sup>n</sup> 处各偏导存在，其 m × n 阶 Jacobian 矩阵为：</p>
+      <div class="math"><b>J</b><sub><b>f</b></sub>(<b>x</b>) = <span style="display:inline-flex;align-items:center;gap:.2em;vertical-align:middle"><span style="font-size:2.1em;line-height:1">[</span><span style="display:inline-grid;grid-template-columns:repeat(3,auto);gap:.15em .6em;text-align:center"><span>∂<var>f</var><sub>1</sub>/∂<var>x</var><sub>1</sub></span><span>…</span><span>∂<var>f</var><sub>1</sub>/∂<var>x</var><sub>n</sub></span><span>⋮</span><span>⋱</span><span>⋮</span><span>∂<var>f</var><sub>m</sub>/∂<var>x</var><sub>1</sub></span><span>…</span><span>∂<var>f</var><sub>m</sub>/∂<var>x</var><sub>n</sub></span></span><span style="font-size:2.1em;line-height:1">]</span></span> ∈ ℝ<sup>m×n</sup></div>
+      <p>当 m = 1（标量输出）时，<b>J</b><sub>f</sub>(<b>x</b>) = ∇f(<b>x</b>)<sup>T</sup> 是 1 × n 的行向量。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>多元链式法则</strong>：若 <b>f</b> : ℝ<sup>n</sup> → ℝ<sup>k</sup> 在 <b>x</b> 可微，<b>g</b> : ℝ<sup>k</sup> → ℝ<sup>m</sup> 在 <b>u</b> = <b>f</b>(<b>x</b>) 可微，则复合映射 <b>g</b> ∘ <b>f</b> 的 Jacobian 等于两层 Jacobian 的矩阵乘积：</p>
+      <div class="math"><b>J</b><sub><b>g</b>∘<b>f</b></sub>(<b>x</b>) = <b>J</b><sub><b>g</b></sub>(<b>f</b>(<b>x</b>)) · <b>J</b><sub><b>f</b></sub>(<b>x</b>)</div>
+    </div>
+
+    <p>乘法结合律决定了自动微分的两种模式：对于 t 层复合且最终输出为标量损失 L（m = 1）的模型 <b>J</b> = <b>J</b><sub>L</sub><b>J</b><sub>t</sub>⋯<b>J</b><sub>1</sub>，若从右向左乘（前向模式），中间产物是大矩阵；若<strong>从左向右乘（反向传播）</strong>，<b>J</b><sub>L</sub> 是 1 × <var>k</var><sub>t</sub> 行向量，行向量乘以矩阵依然是行向量（伴随梯度 ∂L/∂<b>u</b>），每次只需向量-雅可比乘积（VJP），一次前向加一次反向即可算出对全部参数的梯度。</p>
+
+    <div class="box ex">
+      <p><strong>例题 5（Jacobian 矩阵乘法求梯度）</strong>　设 <b>u</b>(x, y) = (<var>x</var><sup>2</sup> − y, 2xy)<sup>T</sup>，g(<var>u</var><sub>1</sub>, <var>u</var><sub>2</sub>) = <var>u</var><sub>1</sub><sup>2</sup> + ln <var>u</var><sub>2</sub>。求 z = g(<b>u</b>(x, y)) 在 (1, 1) 处的梯度。</p>
+      <p><strong>解</strong>：先算中间值 <var>u</var><sub>1</sub>(1, 1) = 0，<var>u</var><sub>2</sub>(1, 1) = 2。再计算两级 Jacobian：</p>
+      <div class="math"><b>J</b><sub>g</sub>(0, 2) = [ 2<var>u</var><sub>1</sub>, 1/<var>u</var><sub>2</sub> ]|<sub>(0,2)</sub> = [ 0, 0.5 ], &nbsp;&nbsp; <b>J</b><sub><b>u</b></sub>(1, 1) = <span style="display:inline-flex;align-items:center;gap:.2em;vertical-align:middle"><span style="font-size:1.7em;line-height:1">[</span><span style="display:inline-grid;grid-template-columns:repeat(2,auto);gap:.1em .6em;text-align:center"><span>2x</span><span>−1</span><span>2y</span><span>2x</span></span><span style="font-size:1.7em;line-height:1">]</span></span><sub>(1,1)</sub> = <span style="display:inline-flex;align-items:center;gap:.2em;vertical-align:middle"><span style="font-size:1.7em;line-height:1">[</span><span style="display:inline-grid;grid-template-columns:repeat(2,auto);gap:.1em .6em;text-align:center"><span>2</span><span>−1</span><span>2</span><span>2</span></span><span style="font-size:1.7em;line-height:1">]</span></span></div>
+      <p>相乘得 <b>J</b><sub>z</sub>(1, 1) = [0, 0.5] · [[2, −1], [2, 2]] = [1, 1]，故 ∇z(1, 1) = (1, 1)<sup>T</sup>。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 6（计算图反向传播手算）</strong>　给定输入 (<var>x</var><sub>1</sub>, <var>x</var><sub>2</sub>) = (2, −1)、标签 y = 1、参数 (<var>w</var><sub>1</sub>, <var>w</var><sub>2</sub>, b) = (1, 1.5, −0.5)，计算图为 z = <var>w</var><sub>1</sub><var>x</var><sub>1</sub> + <var>w</var><sub>2</sub><var>x</var><sub>2</sub> + b，ŷ = σ(z) = 1/(1 + e<sup>−z</sup>)，L = <span class="frac"><span>1</span><span>2</span></span>(ŷ − y)<sup>2</sup>。求 ∂L/∂<var>w</var><sub>1</sub>、∂L/∂<var>w</var><sub>2</sub>、∂L/∂b。</p>
+      <p><strong>解</strong>：<strong>前向传播</strong>：z = 1×2 + 1.5×(−1) − 0.5 = 0；ŷ = σ(0) = 0.5；L = 0.5×(0.5 − 1)<sup>2</sup> = 0.125。</p>
+      <p><strong>反向传播</strong>：由 ∂L/∂ŷ = ŷ − y = −0.5 与 σ′(z) = σ(z)(1 − σ(z)) = 0.25，得线性节点误差信号 δ = ∂L/∂z = (−0.5)×0.25 = −0.125。再乘局部输入：</p>
+      <div class="math">∂L/∂<var>w</var><sub>1</sub> = δ<var>x</var><sub>1</sub> = −0.25, &nbsp;&nbsp; ∂L/∂<var>w</var><sub>2</sub> = δ<var>x</var><sub>2</sub> = 0.125, &nbsp;&nbsp; ∂L/∂b = δ = −0.125</div>
+      <p>此时 ŷ &lt; y，负梯度推动 <var>w</var><sub>1</sub> 增大（+0.25）而 <var>w</var><sub>2</sub> 减小（−0.125），因为 <var>x</var><sub>2</sub> = −1 为负，两者共同推高 z。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：矩阵链式法则转置写反</strong>。工程上最可靠的校验规则是<strong>形状守恒</strong>：标量损失 L 对任意参数矩阵 <b>W</b> 的梯度 ∇<sub><b>W</b></sub>L 必须与 <b>W</b> 形状完全一致；若推导结果维度不匹配，先按样本数、特征维、输出维对齐转置，再用第 9 节数值梯度验证。</p>
+    </div>
+  </section>
+
+  <section id="s5">
+    <h2>二阶泰勒展开与 Hessian 矩阵</h2>
+    <p>在梯度为零的驻点处，切平面变成水平面，一阶近似不再提供方向信息。要区分脚下是碗底、山顶还是马鞍，必须考察包含全部二阶偏导数的 <strong>Hessian 矩阵</strong>，用二次型刻画局部曲率。</p>
+
+    <div class="box def">
+      <p><strong>Hessian 矩阵</strong>：设标量函数 f 在 <b>x</b> 处二阶偏导均存在，定义其 n × n 阶 Hessian 矩阵（即梯度映射 ∇f 的 Jacobian）为：</p>
+      <div class="math"><b>H</b><sub>f</sub>(<b>x</b>) = <span style="display:inline-flex;align-items:center;gap:.2em;vertical-align:middle"><span style="font-size:2.1em;line-height:1">[</span><span style="display:inline-grid;grid-template-columns:repeat(3,auto);gap:.15em .6em;text-align:center"><span>∂<sup>2</sup>f/∂<var>x</var><sub>1</sub><sup>2</sup></span><span>…</span><span>∂<sup>2</sup>f/∂<var>x</var><sub>1</sub>∂<var>x</var><sub>n</sub></span><span>⋮</span><span>⋱</span><span>⋮</span><span>∂<sup>2</sup>f/∂<var>x</var><sub>n</sub>∂<var>x</var><sub>1</sub></span><span>…</span><span>∂<sup>2</sup>f/∂<var>x</var><sub>n</sub><sup>2</sup></span></span><span style="font-size:2.1em;line-height:1">]</span></span> ∈ ℝ<sup>n×n</sup></div>
+    </div>
+
+    <div class="box thm">
+      <p><strong>Clairaut 对称性定理与二阶泰勒公式</strong>：若 f ∈ C<sup>2</sup>，则混合偏导数满足 ∂<sup>2</sup>f/∂<var>x</var><sub>i</sub>∂<var>x</var><sub>j</sub> = ∂<sup>2</sup>f/∂<var>x</var><sub>j</sub>∂<var>x</var><sub>i</sub>，因此 <b>H</b><sub>f</sub>(<b>a</b>) 是<strong>实对称矩阵</strong>，必有 n 个实特征值与正交特征向量。沿一维切片 φ(t) = f(<b>a</b> + t<b>h</b>) 做一元二阶泰勒展开（φ′(0) = ∇f(<b>a</b>)<sup>T</sup><b>h</b>，φ″(0) = <b>h</b><sup>T</sup><b>H</b><sub>f</sub>(<b>a</b>)<b>h</b>），令 t = 1 得：</p>
+      <div class="math">f(<b>a</b> + <b>h</b>) = f(<b>a</b>) + ∇f(<b>a</b>)<sup>T</sup><b>h</b> + <span class="frac"><span>1</span><span>2</span></span><b>h</b><sup>T</sup><b>H</b><sub>f</sub>(<b>a</b>)<b>h</b> + o(‖<b>h</b>‖<sub>2</sub><sup>2</sup>)</div>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 7（二阶泰勒近似计算）</strong>　求 f(x, y) = ln(1 + x + 2y) 在 (0, 0) 处的二阶泰勒展开，并估算 f(0.1, −0.02)。</p>
+      <p><strong>解</strong>：记 u = 1 + x + 2y。在 (0, 0) 处 f(0, 0) = 0，∇f(0, 0) = (1/u, 2/u)<sup>T</sup>|<sub>(0,0)</sub> = (1, 2)<sup>T</sup>；二阶偏导 <var>f</var><sub>xx</sub> = −1/<var>u</var><sup>2</sup> = −1，<var>f</var><sub>xy</sub> = −2/<var>u</var><sup>2</sup> = −2，<var>f</var><sub>yy</sub> = −4/<var>u</var><sup>2</sup> = −4，即 <b>H</b>(0, 0) = [[−1, −2], [−2, −4]]。取 <b>h</b> = (0.1, −0.02)<sup>T</sup>：</p>
+      <ul>
+        <li>一阶近似：<var>T</var><sub>1</sub> = 0.1 + 2(−0.02) = 0.060000；</li>
+        <li>二阶二次型：<b>h</b><sup>T</sup><b>H</b><b>h</b> = −(0.1)<sup>2</sup> − 4(0.1)(−0.02) − 4(−0.02)<sup>2</sup> = −0.0036；</li>
+        <li>二阶近似：<var>T</var><sub>2</sub> = 0.06 + 0.5×(−0.0036) = 0.058200。</li>
+      </ul>
+      <p>真值 ln(1.06) ≈ 0.058269，一阶误差 1.73 × 10<sup>−3</sup>，二阶误差降至 6.89 × 10<sup>−5</sup>。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：展开二次型时漏掉 1/2 或混合项忘记乘 2</strong>。因为混合偏导在矩阵中出现两次（对称位置），展开 <span class="frac"><span>1</span><span>2</span></span><b>h</b><sup>T</sup><b>H</b><b>h</b> 后对角项系数为 1/2，而交叉项为 +<var>f</var><sub>xy</sub>ΔxΔy。</p>
+    </div>
+  </section>
+
+  <section id="s6">
+    <h2>无约束极值、鞍点与正定性判别</h2>
+    <p>在驻点 ∇f(<b>x</b><sup>*</sup>) = <b>0</b> 处，二阶泰勒近似退化为纯二次型 f(<b>x</b><sup>*</sup> + <b>h</b>) − f(<b>x</b><sup>*</sup>) ≈ <span class="frac"><span>1</span><span>2</span></span><b>h</b><sup>T</sup><b>H</b><b>h</b>。因此极值类型完全取决于实对称矩阵 <b>H</b> 的正定性（即特征值的符号分布）。</p>
+
+    <div class="box def">
+      <p><strong>驻点与鞍点</strong>：满足 ∇f(<b>x</b><sup>*</sup>) = <b>0</b> 的内点称为<strong>驻点</strong>。若驻点任意小邻域内既有比 f(<b>x</b><sup>*</sup>) 更大的值又有更小的值，则称为<strong>鞍点</strong>。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>二阶极值判别定理（特征值与 Sylvester 顺序主子式准则）</strong>：设 f ∈ C<sup>2</sup>，∇f(<b>x</b><sup>*</sup>) = <b>0</b>，<b>H</b> = <b>H</b><sub>f</sub>(<b>x</b><sup>*</sup>) 的顺序主子式为 <var>Δ</var><sub>1</sub>, …, <var>Δ</var><sub>n</sub>：</p>
+      <ul>
+        <li><strong>正定（<b>H</b> ≻ 0）</strong>：所有特征值 <var>λ</var><sub>i</sub> &gt; 0 ⇔ <var>Δ</var><sub>1</sub> &gt; 0, <var>Δ</var><sub>2</sub> &gt; 0, …, <var>Δ</var><sub>n</sub> &gt; 0 ⇒ <strong>严格局部极小值</strong>；</li>
+        <li><strong>负定（<b>H</b> ≺ 0）</strong>：所有特征值 <var>λ</var><sub>i</sub> &lt; 0 ⇔ <var>Δ</var><sub>1</sub> &lt; 0, <var>Δ</var><sub>2</sub> &gt; 0, <var>Δ</var><sub>3</sub> &lt; 0, …（奇负偶正）⇒ <strong>严格局部极大值</strong>；</li>
+        <li><strong>不定</strong>：同时存在正、负特征值（二维中只需 <var>Δ</var><sub>2</sub> = det <b>H</b> &lt; 0）⇒ <strong>鞍点</strong>；</li>
+        <li><strong>半定</strong>（含零特征值且无异号特征值）：二阶判别失效，需看更高阶项。若 f 在凸域上处处 <b>H</b> ≽ 0，则 f 为<strong>凸函数</strong>，任意驻点皆为全局最小值。</li>
+      </ul>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 8（二维驻点分类）</strong>　求 f(x, y) = <var>x</var><sup>3</sup> − 3xy + <var>y</var><sup>3</sup> 的驻点并判定极值类型。</p>
+      <p><strong>解</strong>：令 ∇f = (3<var>x</var><sup>2</sup> − 3y, −3x + 3<var>y</var><sup>2</sup>)<sup>T</sup> = <b>0</b>，得 y = <var>x</var><sup>2</sup> 且 x = <var>y</var><sup>2</sup> ⇒ x = <var>x</var><sup>4</sup>，解得驻点 (0, 0) 与 (1, 1)。Hessian 为 <b>H</b>(x, y) = [[6x, −3], [−3, 6y]]：</p>
+      <ul>
+        <li><strong>(0, 0)</strong>：<b>H</b>(0, 0) = [[0, −3], [−3, 0]]，det <b>H</b> = −9 &lt; 0（特征值 ±3）⇒ <strong>鞍点</strong>。</li>
+        <li><strong>(1, 1)</strong>：<b>H</b>(1, 1) = [[6, −3], [−3, 6]]，<var>Δ</var><sub>1</sub> = 6 &gt; 0，<var>Δ</var><sub>2</sub> = 36 − 9 = 27 &gt; 0（特征值 3, 9）⇒ <strong>严格局部极小值</strong> f(1, 1) = −1。</li>
+      </ul>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 9（三维 Hessian 顺序主子式检验）</strong>　检验 g(x, y, z) = 2<var>x</var><sup>2</sup> + 3<var>y</var><sup>2</sup> + 2<var>z</var><sup>2</sup> + 2xy + 2yz − 4x 的 Hessian 正定性。</p>
+      <p><strong>解</strong>：写出常矩阵 <b>H</b> = [[4, 2, 0], [2, 6, 2], [0, 2, 4]]，算顺序主子式：<var>Δ</var><sub>1</sub> = 4 &gt; 0；<var>Δ</var><sub>2</sub> = 4×6 − 4 = 20 &gt; 0；<var>Δ</var><sub>3</sub> = 4(24 − 4) − 2(8) = 64 &gt; 0。三者全正（特征值为 2, 4, 8），故 <b>H</b> 严格正定，g 为严格凸函数。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：用顺序主子式判别“半正定”</strong>。Sylvester 准则只对<strong>严格正定</strong>成立！反例 diag(0, −1) 的顺序主子式为 <var>Δ</var><sub>1</sub> = 0, <var>Δ</var><sub>2</sub> = 0（均非负），但它有负特征值 −1 并非半正定。判别半正定需检查特征值全 ≥ 0 或全部主子式 ≥ 0。</p>
+    </div>
+  </section>
+
+  <section id="s7">
+    <h2>拉格朗日乘数法</h2>
+    <p>当优化变量被限制在等式约束曲面 g(<b>x</b>) = 0 上移动时，极值点处不再要求 ∇f = <b>0</b>。几何上，只要目标函数的等高线与约束曲面在该点<strong>相切</strong>（即沿约束曲面的所有切方向 <b>v</b> 都有 ∇f · <b>v</b> = 0），函数就无法在可行域内进一步升降。因为约束曲面的法向正是 ∇g，所以相切等价于 ∇f 与 ∇g 共线。</p>
+
+    <div class="box def">
+      <p><strong>拉格朗日函数</strong>：对问题 min f(<b>x</b>) s.t. <var>g</var><sub>i</sub>(<b>x</b>) = 0（i = 1, …, m），引入乘子 <b>λ</b> = (<var>λ</var><sub>1</sub>, …, <var>λ</var><sub>m</sub>)<sup>T</sup>，构造：</p>
+      <div class="math">ℒ(<b>x</b>, <b>λ</b>) = f(<b>x</b>) − ∑<sub>i=1</sub><sup>m</sup> <var>λ</var><sub>i</sub> <var>g</var><sub>i</sub>(<b>x</b>)</div>
+    </div>
+
+    <div class="box thm">
+      <p><strong>拉格朗日乘数必要条件</strong>：设 f, <var>g</var><sub>i</sub> ∈ C<sup>1</sup>。若 <b>x</b><sup>*</sup> 为约束极值点且约束梯度 {∇<var>g</var><sub>1</sub>(<b>x</b><sup>*</sup>), …, ∇<var>g</var><sub>m</sub>(<b>x</b><sup>*</sup>)} 线性无关（规范性条件 LICQ），则存在 <b>λ</b><sup>*</sup> 使 (<b>x</b><sup>*</sup>, <b>λ</b><sup>*</sup>) 为 ℒ 的驻点：</p>
+      <div class="math">∇f(<b>x</b><sup>*</sup>) = ∑<sub>i=1</sub><sup>m</sup> <var>λ</var><sub>i</sub><sup>*</sup> ∇<var>g</var><sub>i</sub>(<b>x</b><sup>*</sup>), &nbsp;&nbsp; <var>g</var><sub>i</sub>(<b>x</b><sup>*</sup>) = 0</div>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 10（椭圆约束最值与相切验证）</strong>　求 f(x, y) = xy 在椭圆 <var>x</var><sup>2</sup> + 4<var>y</var><sup>2</sup> = 8 上的最值。</p>
+      <p><strong>解</strong>：约束梯度 ∇g = (2x, 8y)<sup>T</sup> 在椭圆上处处非零。构造 ℒ = xy − λ(<var>x</var><sup>2</sup> + 4<var>y</var><sup>2</sup> − 8)，令偏导为零：</p>
+      <p>(1) y = 2λx；(2) x = 8λy；(3) <var>x</var><sup>2</sup> + 4<var>y</var><sup>2</sup> = 8。将 (1) 代入 (2) 得 x(1 − 16λ<sup>2</sup>) = 0。若 x = 0 则 y = 0 违反椭圆方程，故 λ = ±1/4：</p>
+      <ul>
+        <li>λ = 1/4 ⇒ x = 2y，代入椭圆得 8<var>y</var><sup>2</sup> = 8 ⇒ y = ±1，候选点 (2, 1), (−2, −1)，f = 2；</li>
+        <li>λ = −1/4 ⇒ x = −2y，得 y = ±1，候选点 (−2, 1), (2, −1)，f = −2。</li>
+      </ul>
+      <p>由紧集连续性知全局最大值为 2、最小值为 −2。在 (2, 1) 处 ∇f = (1, 2)<sup>T</sup>，∇g = (4, 8)<sup>T</sup> = 4∇f，两曲线严格相切。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：遗漏 ∇g = 0 的奇异点</strong>。例如约束 <var>y</var><sup>2</sup> − <var>x</var><sup>3</sup> = 0 上最小化 f(x, y) = x，最小值显在尖点 (0, 0) 取得，但该处 ∇g(0, 0) = <b>0</b> 导致找不到 λ 满足 ∇f = λ∇g。解题时务必单独检验使约束梯度线性相关的点。</p>
+    </div>
+  </section>
+
+  <section id="s8">
+    <h2>多重积分、换元法与 Jacobian 行列式</h2>
+    <p>无论在重积分化简区域还是在概率密度变量替换（如标准化流模型）中，坐标变换 <b>x</b> = <b>T</b>(<b>u</b>) 会拉伸或压缩局部微元。在无穷小尺度上，线性近似 <b>J</b><sub><b>T</b></sub> 把新坐标单位立方体映成平行多面体，其体积缩放倍率恰好是 Jacobian 矩阵行列式的绝对值。</p>
+
+    <div class="box def">
+      <p><strong>多重积分换元公式</strong>：设可微双射 <b>T</b> : U → D，<b>x</b> = <b>T</b>(<b>u</b>)，则体积微元变换为 d<b>x</b> = |det <b>J</b><sub><b>T</b></sub>(<b>u</b>)| d<b>u</b>，即</p>
+      <div class="math">∫<sub>D</sub> f(<b>x</b>) d<b>x</b> = ∫<sub>U</sub> f(<b>T</b>(<b>u</b>)) |det <b>J</b><sub><b>T</b></sub>(<b>u</b>)| d<b>u</b></div>
+    </div>
+
+    <div class="box thm">
+      <p><strong>极坐标换元与高斯积分推导</strong>：令 x = r cos θ，y = r sin θ，其 Jacobian 行列式为：</p>
+      <div class="math">det <span style="display:inline-flex;align-items:center;gap:.2em;vertical-align:middle"><span style="font-size:1.7em;line-height:1">[</span><span style="display:inline-grid;grid-template-columns:repeat(2,auto);gap:.1em .6em;text-align:center"><span>cos θ</span><span>−r sin θ</span><span>sin θ</span><span>r cos θ</span></span><span style="font-size:1.7em;line-height:1">]</span></span> = r(cos<sup>2</sup> θ + sin<sup>2</sup> θ) = r ⇒ dxdy = r dr dθ</div>
+      <p>对高斯积分 I = ∫<sub>−∞</sub><sup>+∞</sup> e<sup>−<var>x</var><sup>2</sup></sup> dx 先平方再转极坐标：</p>
+      <div class="math"><var>I</var><sup>2</sup> = ∬<sub>ℝ<sup>2</sup></sub> e<sup>−(<var>x</var><sup>2</sup>+<var>y</var><sup>2</sup>)</sup> dxdy = ∫<sub>0</sub><sup>2π</sup> dθ ∫<sub>0</sub><sup>+∞</sup> e<sup>−<var>r</var><sup>2</sup></sup> · r dr = 2π · [ −<span class="frac"><span>1</span><span>2</span></span>e<sup>−<var>r</var><sup>2</sup></sup> ]<sub>0</sub><sup>+∞</sup> = π</div>
+      <p>由被积函数恒正知 I &gt; 0，故 I = √π ≈ 1.77245385。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 11（线性换元算平行四边形二重积分）</strong>　计算 ∬<sub>D</sub> (x + y) dxdy，D 由 x + y = 1、x + y = 3、x − 2y = 0、x − 2y = 3 围成。</p>
+      <p><strong>解</strong>：令 u = x + y，v = x − 2y，新区域为矩形 U = [1, 3] × [0, 3]。先求逆映射行列式 ∂(u, v)/∂(x, y) = det [[1, 1], [1, −2]] = −3，取倒数绝对值得缩放因子 |∂(x, y)/∂(u, v)| = 1/3。于是</p>
+      <div class="math">∬<sub>D</sub> (x + y) dxdy = ∫<sub>0</sub><sup>3</sup> dv ∫<sub>1</sub><sup>3</sup> u · <span class="frac"><span>1</span><span>3</span></span> du = 3 · <span class="frac"><span>1</span><span>3</span></span> · <span class="frac"><span>9 − 1</span><span>2</span></span> = 4</div>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区：Jacobian 行列式求反或漏掉绝对值</strong>。积分微元需要 |∂(<b>x</b>)/∂(<b>u</b>)|；若你直接对逆变换 <b>u</b>(<b>x</b>) 求导，务必取其行列式的倒数，并始终加上绝对值符号。</p>
+    </div>
+  </section>
+
+  <section id="s9">
+    <h2>通向机器学习：最小二乘与 Softmax 交叉熵</h2>
+    <p>把全微分、链式法则与 Hessian 凸性汇合到机器学习中最经典的两个目标函数上，推导出可直接写成矩阵代码的解析梯度，并用中心差分完成严格验证。</p>
+
+    <h3>9.1 最小二乘梯度与正规方程</h3>
+    <p>给定 <b>X</b> ∈ ℝ<sup>N×D</sup>、<b>y</b> ∈ ℝ<sup>N</sup>，最小二乘损失为 L(<b>w</b>) = <span class="frac"><span>1</span><span>2</span></span>‖<b>X</b><b>w</b> − <b>y</b>‖<sub>2</sub><sup>2</sup>。记残差 <b>r</b> = <b>X</b><b>w</b> − <b>y</b>，因 d<b>r</b> = <b>X</b> d<b>w</b>，全微分为 dL = <b>r</b><sup>T</sup> d<b>r</b> = (<b>X</b><sup>T</sup><b>r</b>)<sup>T</sup> d<b>w</b>，对照 dL = (∇<sub><b>w</b></sub>L)<sup>T</sup> d<b>w</b> 立即读出梯度与 Hessian：</p>
+    <div class="math">∇<sub><b>w</b></sub>L(<b>w</b>) = <b>X</b><sup>T</sup>(<b>X</b><b>w</b> − <b>y</b>), &nbsp;&nbsp; <b>H</b><sub>L</sub> = <b>X</b><sup>T</sup><b>X</b></div>
+    <p>对任意 <b>v</b> 有 <b>v</b><sup>T</sup>(<b>X</b><sup>T</sup><b>X</b>)<b>v</b> = ‖<b>X</b><b>v</b>‖<sub>2</sub><sup>2</sup> ≥ 0，故损失恒为凸函数；当 <b>X</b> 列满秩时 <b>H</b><sub>L</sub> 严格正定，令梯度为零得正规方程解 <b>w</b><sup>*</sup> = (<b>X</b><sup>T</sup><b>X</b>)<sup>−1</sup><b>X</b><sup>T</sup><b>y</b>。</p>
+
+    <h3>9.2 Softmax 交叉熵梯度完整推导</h3>
+    <p>单样本 K 分类 logits 为 <b>z</b> = <b>W</b><sup>T</sup><b>x</b> + <b>b</b> ∈ ℝ<sup>K</sup>，独热标签为 <b>y</b> ∈ {0, 1}<sup>K</sup>（∑<sub>k</sub> <var>y</var><sub>k</sub> = 1）。记配分函数 Z = ∑<sub>j=1</sub><sup>K</sup> e<sup><var>z</var><sub>j</sub></sup>，Softmax 概率 <var>p̂</var><sub>k</sub> = e<sup><var>z</var><sub>k</sub></sup>/Z，交叉熵 L = −∑<sub>k=1</sub><sup>K</sup> <var>y</var><sub>k</sub> ln <var>p̂</var><sub>k</sub>。</p>
+
+    <div class="box thm">
+      <p><strong>核心推导</strong>：将 ln <var>p̂</var><sub>k</sub> = <var>z</var><sub>k</sub> − ln Z 代入并利用 ∑<sub>k</sub> <var>y</var><sub>k</sub> = 1，得 L = ln Z − ∑<sub>k=1</sub><sup>K</sup> <var>y</var><sub>k</sub><var>z</var><sub>k</sub>。对第 i 个 logit 求偏导：</p>
+      <div class="math"><span class="frac"><span>∂L</span><span>∂<var>z</var><sub>i</sub></span></span> = <span class="frac"><span>1</span><span>Z</span></span><span class="frac"><span>∂Z</span><span>∂<var>z</var><sub>i</sub></span></span> − <var>y</var><sub>i</sub> = <span class="frac"><span>e<sup><var>z</var><sub>i</sub></sup></span><span>∑<sub>j</sub> e<sup><var>z</var><sub>j</sub></sup></span></span> − <var>y</var><sub>i</sub> = <var>p̂</var><sub>i</sub> − <var>y</var><sub>i</sub></div>
+      <p>推广到批量大小 N 的输入 <b>X</b> ∈ ℝ<sup>N×D</sup>、标签 <b>Y</b> ∈ ℝ<sup>N×K</sup>、预测矩阵 <b>P</b> = softmax(<b>X</b><b>W</b> + <b>1</b><b>b</b><sup>T</sup>)，平均损失梯度为：</p>
+      <div class="math"><b>dZ</b> = <span class="frac"><span>1</span><span>N</span></span>(<b>P</b> − <b>Y</b>), &nbsp;&nbsp; ∇<sub><b>W</b></sub>L = <b>X</b><sup>T</sup><b>dZ</b> ∈ ℝ<sup>D×K</sup>, &nbsp;&nbsp; ∇<sub><b>b</b></sub>L = ∑<sub>n=1</sub><sup>N</sup> <b>dZ</b><sub>n,:</sub> ∈ ℝ<sup>K</sup></div>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 12（单样本 Softmax 交叉熵手算）</strong>　设 <b>z</b> = (2.0, 1.0, 0.0)<sup>T</sup>，真实类别 <b>y</b> = (1, 0, 0)<sup>T</sup>。</p>
+      <p><strong>解</strong>：分母 Z = e<sup>2</sup> + e<sup>1</sup> + 1 ≈ 7.389056 + 2.718282 + 1 = 11.107338。得概率 <b>p̂</b> ≈ (0.665241, 0.244728, 0.090031)<sup>T</sup>，损失 L = −ln(0.665241) ≈ 0.407606，梯度 <b>p̂</b> − <b>y</b> ≈ (−0.334759, 0.244728, 0.090031)<sup>T</sup>（分量和恒为 0）。</p>
+    </div>
+
+    <h3>9.3 NumPy 中心差分梯度检验</h3>
+    <p>利用中心差分 [f(θ + ε) − f(θ − ε)] / (2ε) 的二阶精度 O(ε<sup>2</sup>) 检验数值稳定 Softmax 交叉熵的解析梯度：</p>
+    <pre><code class="language-python">import numpy as np
+
+def softmax(Z):
+    Z_shift = Z - np.max(Z, axis=1, keepdims=True)
+    expZ = np.exp(Z_shift)
+    return expZ / np.sum(expZ, axis=1, keepdims=True)
+
+def ce_loss_and_grad(W, b, X, Y):
+    N = X.shape[0]
+    Z = X @ W + b
+    P = softmax(Z)
+    loss = -np.sum(Y * np.log(P)) / N
+    dZ = (P - Y) / N
+    dW = X.T @ dZ
+    db = np.sum(dZ, axis=0)
+    return loss, dW, db
+
+def num_grad(param, loss_fn, eps=1e-6):
+    grad = np.zeros_like(param)
+    it = np.nditer(param, flags=['multi_index'], op_flags=['readwrite'])
+    while not it.finished:
+        idx = it.multi_index
+        old = param[idx]
+        param[idx] = old + eps
+        l_plus = loss_fn()
+        param[idx] = old - eps
+        l_minus = loss_fn()
+        param[idx] = old
+        grad[idx] = (l_plus - l_minus) / (2 * eps)
+        it.iternext()
+    return grad
+
+rng = np.random.default_rng(42)
+N, D, K = 5, 4, 3
+X = rng.normal(size=(N, D))
+Y = np.eye(K)[np.array([0, 2, 1, 0, 2])]
+W = rng.normal(scale=0.5, size=(D, K))
+b = rng.normal(scale=0.1, size=(K,))
+
+loss, dW, db = ce_loss_and_grad(W, b, X, Y)
+dW_num = num_grad(W, lambda: ce_loss_and_grad(W, b, X, Y)[0])
+db_num = num_grad(b, lambda: ce_loss_and_grad(W, b, X, Y)[0])
+
+rel_err_W = np.linalg.norm(dW - dW_num) / (np.linalg.norm(dW) + np.linalg.norm(dW_num))
+rel_err_b = np.linalg.norm(db - db_num) / (np.linalg.norm(db) + np.linalg.norm(db_num))
+print(f"loss = {loss:.6f}")
+print(f"rel_err_W = {rel_err_W:.3e}")
+print(f"rel_err_b = {rel_err_b:.3e}")</code></pre>
+    <p>实测输出如下，相对误差处于 10<sup>−10</sup> 量级：</p>
+    <pre><code>loss = 1.191451
+rel_err_W = 2.254e-10
+rel_err_b = 1.553e-10</code></pre>
+
+    <div class="box warn">
+      <p><strong>常见误区：未减最大值导致指数溢出，或差分步长过小触发舍入抵消</strong>。实现 Softmax 必须先减去每行最大值；双精度浮点下中心差分步长取 10<sup>−6</sup> 最稳妥，取 10<sup>−14</sup> 会因有效数字相减抵消而严重失真。</p>
+    </div>
+  </section>
+
+  <section id="exercises">
+    <h2>习题与解答</h2>
+    <div class="exercises"><ol>
+      <li>（基础 · 等高线与切平面）设 f(x, y) = <var>x</var><sup>2</sup> − 2<var>y</var><sup>2</sup> + 3xy。求在点 (1, 1) 处的函数值、过该点的等高线切线斜率 dy/dx，以及曲面切平面方程。
+        <details class="sol"><summary>查看解答</summary>
+          <p>f(1, 1) = 1 − 2 + 3 = 2；<var>f</var><sub>x</sub>(1, 1) = (2x + 3y)|<sub>(1,1)</sub> = 5，<var>f</var><sub>y</sub>(1, 1) = (−4y + 3x)|<sub>(1,1)</sub> = −1。沿等高线 5dx − dy = 0 得切线斜率 dy/dx = 5；切平面为 z = 2 + 5(x − 1) − (y − 1) = 5x − y − 2。</p>
+        </details>
+      </li>
+      <li>（基础 · 偏导与可微性）考察 h(x, y) = <var>x</var><sup>3</sup>/(<var>x</var><sup>2</sup> + <var>y</var><sup>2</sup>)（原点取 0）。验证 h 在原点连续且偏导存在，但不可微。
+        <details class="sol"><summary>查看解答</summary>
+          <p>|h(x, y)| ≤ |x| → 0 故在原点连续；沿轴 <var>h</var><sub>x</sub>(0, 0) = 1，<var>h</var><sub>y</sub>(0, 0) = 0，线性主部为 x。沿 (t, t)（t &gt; 0）算误差比：|h(t, t) − t|/(√2 t) = |t/2 − t|/(√2 t) = 1/(2√2) ≠ 0，故在原点不可微。</p>
+        </details>
+      </li>
+      <li>（基础 · 方向导数）设 f(x, y) = x<var>e</var><sup>y</sup> + <var>y</var><sup>2</sup>，求在 P(1, 0) 处沿 <b>v</b> = (3, −4)<sup>T</sup> 的方向导数，以及最陡下降单位方向和最大下降速率。
+        <details class="sol"><summary>查看解答</summary>
+          <p>∇f(1, 0) = (1, 1)<sup>T</sup>，单位化 <b>u</b> = (3/5, −4/5)<sup>T</sup>，得 <var>D</var><sub><b>u</b></sub>f = 3/5 − 4/5 = −0.2。最陡下降方向为 (−1/√2, −1/√2)<sup>T</sup>，最大下降速率为 √2。</p>
+        </details>
+      </li>
+      <li>（进阶 · Jacobian 乘法）设 <b>u</b>(x, y) = (x + y, xy)<sup>T</sup>，g(<var>u</var><sub>1</sub>, <var>u</var><sub>2</sub>) = <var>u</var><sub>1</sub><sup>2</sup> − 3<var>u</var><sub>2</sub>。用 Jacobian 乘法求 z = g(<b>u</b>(x, y)) 在 (2, −1) 处的梯度并展开验证。
+        <details class="sol"><summary>查看解答</summary>
+          <p>在 (2, −1) 处 <b>u</b> = (1, −2)<sup>T</sup>，<b>J</b><sub>g</sub> = [2, −3]，<b>J</b><sub><b>u</b></sub> = [[1, 1], [−1, 2]]，相乘得 [5, −4]，故 ∇z = (5, −4)<sup>T</sup>。直接展开 z = <var>x</var><sup>2</sup> − xy + <var>y</var><sup>2</sup>，偏导 (2x − y, −x + 2y)<sup>T</sup> = (5, −4)<sup>T</sup>，一致。</p>
+        </details>
+      </li>
+      <li>（进阶 · Hessian 与极值）求 f(x, y) = <var>x</var><sup>2</sup> + 2xy + 3<var>y</var><sup>2</sup> − 4x − 2y 的驻点、Hessian 顺序主子式与特征值，并求极值。
+        <details class="sol"><summary>查看解答</summary>
+          <p>令 ∇f = (2x + 2y − 4, 2x + 6y − 2)<sup>T</sup> = <b>0</b> 解得 (2.5, −0.5)。<b>H</b> = [[2, 2], [2, 6]]，<var>Δ</var><sub>1</sub> = 2 &gt; 0，<var>Δ</var><sub>2</sub> = 8 &gt; 0，特征值为 4 ± 2√2 &gt; 0，故严格正定，全局最小值为 f(2.5, −0.5) = −4.5。</p>
+        </details>
+      </li>
+      <li>（进阶 · 拉格朗日乘数法）求平面 x + 2y + 2z = 9 上到原点距离平方 f(x, y, z) = <var>x</var><sup>2</sup> + <var>y</var><sup>2</sup> + <var>z</var><sup>2</sup> 最小的点及最小距离。
+        <details class="sol"><summary>查看解答</summary>
+          <p>由 (2x, 2y, 2z) = λ(1, 2, 2) 得 x = λ/2, y = z = λ。代入平面方程得 4.5λ = 9 ⇒ λ = 2，驻点 (1, 2, 2)，最小距离平方为 9，最小距离为 3。</p>
+        </details>
+      </li>
+      <li>（进阶 · 极坐标积分）计算第一象限四分之一圆盘 D = { x ≥ 0, y ≥ 0, <var>x</var><sup>2</sup> + <var>y</var><sup>2</sup> ≤ 4 } 上的积分 ∬<sub>D</sub> (<var>x</var><sup>2</sup> + <var>y</var><sup>2</sup>) dxdy。
+        <details class="sol"><summary>查看解答</summary>
+          <p>转为极坐标 ∫<sub>0</sub><sup>π/2</sup> dθ ∫<sub>0</sub><sup>2</sup> <var>r</var><sup>2</sup> · r dr = (π/2) · [<var>r</var><sup>4</sup>/4]<sub>0</sub><sup>2</sup> = 2π ≈ 6.283185。</p>
+        </details>
+      </li>
+      <li>（综合 · 岭回归凸性）对岭回归损失 L(<b>w</b>) = <span class="frac"><span>1</span><span>2</span></span>‖<b>X</b><b>w</b> − <b>y</b>‖<sub>2</sub><sup>2</sup> + <span class="frac"><span>λ</span><span>2</span></span>‖<b>w</b>‖<sub>2</sub><sup>2</sup>（λ &gt; 0），求梯度与 Hessian，并说明为何 <b>X</b> 不满秩时仍有唯一全局解。
+        <details class="sol"><summary>查看解答</summary>
+          <p>∇<sub><b>w</b></sub>L = <b>X</b><sup>T</sup>(<b>X</b><b>w</b> − <b>y</b>) + λ<b>w</b>，<b>H</b><sub>L</sub> = <b>X</b><sup>T</sup><b>X</b> + λ<b>I</b>。对任意非零 <b>v</b>，<b>v</b><sup>T</sup><b>H</b><sub>L</sub><b>v</b> = ‖<b>X</b><b>v</b>‖<sub>2</sub><sup>2</sup> + λ‖<b>v</b>‖<sub>2</sub><sup>2</sup> ≥ λ‖<b>v</b>‖<sub>2</sub><sup>2</sup> &gt; 0，故 <b>H</b><sub>L</sub> 恒严格正定可逆，唯一全局最优解为 (<b>X</b><sup>T</sup><b>X</b> + λ<b>I</b>)<sup>−1</sup><b>X</b><sup>T</sup><b>y</b>。</p>
+        </details>
+      </li>
+      <li>（综合 · 温度 Softmax 梯度）对带温度 τ &gt; 0 的 Softmax <var>p̂</var><sub>k</sub> = e<sup><var>z</var><sub>k</sub>/τ</sup> / ∑<sub>j</sub> e<sup><var>z</var><sub>j</sub>/τ</sup>，求交叉熵对 <var>z</var><sub>i</sub> 的偏导并分析 τ → 0<sup>+</sup> 与 τ → +∞ 的行为。
+        <details class="sol"><summary>查看解答</summary>
+          <p>令 <var>z̃</var><sub>k</sub> = <var>z</var><sub>k</sub>/τ，由链式法则得 ∂L/∂<var>z</var><sub>i</sub> = (<var>p̂</var><sub>i</sub> − <var>y</var><sub>i</sub>)/τ。当 τ → 0<sup>+</sup> 时分布趋向 one-hot 独热预测、梯度按 1/τ 放大；当 τ → +∞ 时分布趋于均匀软标签、梯度按 1/τ 衰减。</p>
+        </details>
+      </li>
+    </ol></div>
+  </section>
+
+  <section id="reading">
+    <h2>延伸阅读</h2>
+    <ul class="reading-list">
+      <li><a href="https://ocw.mit.edu/courses/18-02sc-multivariable-calculus-fall-2010/">MIT OCW 18.02SC Multivariable Calculus</a> · 重点阅读 Unit 2（Partial Derivatives：梯度、方向导数、二阶导数极值与拉格朗日乘数法）与 Unit 3（Double Integrals：极坐标与 Jacobian 换元）。</li>
+      <li><a href="https://web.stanford.edu/~boyd/cvxbook/">Boyd &amp; Vandenberghe · Convex Optimization</a> · 重点阅读书末 Appendix A（对称矩阵、特征值、正定性与矩阵微积分）及 Chapter 3（凸函数一阶、二阶判别条件）。</li>
+      <li><a href="https://zh.d2l.ai/">《动手学深度学习》第二章（预备知识）</a> · 重点阅读“2.4 微积分”与“2.5 自动微分”，把 Jacobian 链式法则对应到深度学习框架的反向传播实现。</li>
+    </ul>
+  </section>
+
+  <div class="summary-card"><h2>本讲要点</h2><ul>
+    <li><strong>可微与切平面</strong>：偏导存在且连续（C<sup>1</sup>）可保证可微；不可微时偏导为零也可能存在斜方向折痕。</li>
+    <li><strong>梯度几何本质</strong>：<var>D</var><sub><b>u</b></sub>f = ∇f · <b>u</b> 决定梯度垂直于等高线并指向最陡上升方向。</li>
+    <li><strong>Jacobian 与反向传播</strong>：复合导数即矩阵乘积，标量损失从左向右算向量-雅可比乘积只需一次反向遍历。</li>
+    <li><strong>二阶曲率与约束</strong>：对称 Hessian 特征值符号区分极值与鞍点；等式约束极值满足 ∇f = ∑<var>λ</var><sub>i</sub>∇<var>g</var><sub>i</sub>。</li>
+    <li><strong>换元与梯度检验</strong>：换元缩放倍率是 |det <b>J</b>|；工程中应用 O(ε<sup>2</sup>) 中心差分验证解析梯度。</li>
+  </ul></div>
+
+  <div class="pager"><a href="/notes/">← 全部讲义</a><a href="/core/#course-multivar">在学习路线中查看这门课 →</a></div>
+</main>
+<footer>拾光 · 计算机科学学习资料</footer>
+</body>
+</html>

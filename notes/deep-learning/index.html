@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="zh-CN" data-sky="article">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>深度学习原理与实现 · 完整讲义 · 拾光</title>
+<meta name="description" content="深度学习原理与实现完整中文讲义：XOR 与多层感知机、数值稳定损失、反向传播手算与矩阵形式、初始化方差守恒、BatchNorm/LayerNorm、正则化、残差连接、自注意力与纯 NumPy 实战。">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/notes/notes.css">
+<link rel="stylesheet" href="/assets/celestial.css">
+</head>
+<body>
+<header><nav><a href="/">拾光</a><a href="/path/">登神之路</a><a href="/notes/">完整讲义</a><a href="/roadmap/">四年学习地图</a><a href="/core/sequence/">课程指南</a></nav></header>
+<main class="notes">
+  <p class="crumb">拾光讲义 · 人工智能与机器学习核心</p>
+  <h1>深度学习原理与实现</h1>
+  <p class="lead">本讲义从线性不可分的几何本质出发，贯穿数值稳定损失、手算级反向传播、方差守恒与归一化、正则化、残差与自注意力，最终落到纯 NumPy 端到端训练与工程调试清单。</p>
+  <p class="meta"><span><b>先修</b>　线性代数、多元微积分、Python / NumPy</span><span><b>建议用时</b>　8–10 小时精读与手算</span><span><b>学完你能</b>　手算 2-2-1 反向传播与自注意力、推导方差守恒、独立排查训练故障并从零训练模型</span></p>
+
+  <nav class="toc" aria-label="本讲义目录"><h2>目录</h2><ol>
+    <li><a href="#s1">从线性模型到多层感知机</a></li>
+    <li><a href="#s2">激活函数与数值稳定损失</a></li>
+    <li><a href="#s3">反向传播全流程手算</a></li>
+    <li><a href="#s4">权重初始化与激活方差守恒</a></li>
+    <li><a href="#s5">归一化层：BatchNorm 与 LayerNorm</a></li>
+    <li><a href="#s6">泛化、过拟合诊断与正则化</a></li>
+    <li><a href="#s7">卷积网络与残差连接</a></li>
+    <li><a href="#s8">自注意力机制概览</a></li>
+    <li><a href="#s9">从零训练实战与十条调试清单</a></li>
+    <li><a href="#exercises">习题与解答</a></li>
+    <li><a href="#reading">延伸阅读</a></li>
+  </ol></nav>
+
+  <!-- ==================== 第 1 章 ==================== -->
+  <section id="s1">
+    <h2>从线性模型到多层感知机</h2>
+    <p><strong>直觉动机</strong>：单个线性分类器在平面上只是一条直线（高维为超平面），只能把空间一刀切成两个半空间。现实中的图像与语义分布往往高度弯曲。多层感知机通过“先用若干直线划分空间并用非线性激活折叠负半边，再在折叠后的特征空间做线性组合”，把简单平面不断折叠成复杂决策边界。</p>
+
+    <div class="box def">
+      <p><strong>线性模型与多层感知机（MLP）</strong>：给定输入 <var>x</var> ∈ ℝ<sup><var>d</var></sup>，线性层计算 <var>z</var> = <var>Wx</var> + <var>b</var>（<var>W</var> ∈ ℝ<sup><var>m</var>×<var>d</var></sup>, <var>b</var> ∈ ℝ<sup><var>m</var></sup>）。<var>L</var> 层 MLP 令 <var>a</var><sup>(0)</sup> = <var>x</var>，第 <var>l</var> 层（1 ≤ <var>l</var> ≤ <var>L</var>）递推为：</p>
+    </div>
+    <div class="math"><var>z</var><sup>(<var>l</var>)</sup> = <var>W</var><sup>(<var>l</var>)</sup><var>a</var><sup>(<var>l</var>−1)</sup> + <var>b</var><sup>(<var>l</var>)</sup>，　<var>a</var><sup>(<var>l</var>)</sup> = <var>σ</var><sup>(<var>l</var>)</sup>(<var>z</var><sup>(<var>l</var>)</sup>)</div>
+
+    <div class="box thm">
+      <p><strong>XOR 线性不可分几何证明与分段线性逼近直观</strong>：平面四点 (0,0)→0, (0,1)→1, (1,0)→1, (1,1)→0 不存在线性分类器 <var>f</var>(<var>x</var><sub>1</sub>,<var>x</var><sub>2</sub>) = <var>w</var><sub>1</sub><var>x</var><sub>1</sub> + <var>w</var><sub>2</sub><var>x</var><sub>2</sub> + <var>b</var> 使其正负可分。</p>
+    </div>
+    <p><strong>证明</strong>：若存在直线令负类 <var>f</var> &lt; 0、正类 <var>f</var> ≥ 0，代入四点得：(1) <var>b</var> &lt; 0；(2) <var>w</var><sub>2</sub> + <var>b</var> ≥ 0；(3) <var>w</var><sub>1</sub> + <var>b</var> ≥ 0；(4) <var>w</var><sub>1</sub> + <var>w</var><sub>2</sub> + <var>b</var> &lt; 0。将 (2)+(3) 得 <var>w</var><sub>1</sub>+<var>w</var><sub>2</sub>+2<var>b</var> ≥ 0，而 (1)+(4) 得 <var>w</var><sub>1</sub>+<var>w</var><sub>2</sub>+2<var>b</var> &lt; 0，矛盾！几何上，正例对角线与负例对角线相交于中点 (0.5, 0.5)；由于半空间是凸集，任意直线无法同时把两条相交线段的端点分置于两侧。</p>
+    <p><strong>分段线性逼近直观</strong>：加入隐藏层 ReLU(<var>t</var>) = max(0, <var>t</var>) 后，两个拐点不同的单元组合 ReLU(<var>x</var>−<var>a</var>) − ReLU(<var>x</var>−<var>b</var>)（<var>a</var>&lt;<var>b</var>）可在 [<var>a</var>,<var>b</var>] 构造斜坡台阶，再配一组反向台阶就能拼出局部三角脉冲。用足够多局部脉冲即可任意逼近紧集上的连续函数（通用逼近定理的构造性直觉）。</p>
+
+    <div class="box ex">
+      <p><strong>例题　用 2-2-1 ReLU 网络精确求解 XOR</strong></p>
+      <p>取 <var>W</var><sup>(1)</sup> = [[1, 1], [1, 1]], <var>b</var><sup>(1)</sup> = [0, −1]<sup>ᵀ</sup>, <var>W</var><sup>(2)</sup> = [1, −2], <var>b</var><sup>(2)</sup> = 0，计算 <var>h</var> = ReLU(<var>W</var><sup>(1)</sup><var>x</var>+<var>b</var><sup>(1)</sup>) 与 <var>y</var> = <var>h</var><sub>1</sub> − 2<var>h</var><sub>2</sub>：</p>
+      <table>
+        <thead><tr><th>输入 (<var>x</var><sub>1</sub>,<var>x</var><sub>2</sub>)</th><th><var>z</var><sup>(1)</sup></th><th>隐层 <var>h</var> = ReLU(<var>z</var><sup>(1)</sup>)</th><th>输出 <var>y</var> = <var>h</var><sub>1</sub>−2<var>h</var><sub>2</sub></th></tr></thead>
+        <tbody>
+          <tr><td>(0, 0)</td><td>[0, −1]</td><td>[0, 0]</td><td><strong>0</strong></td></tr>
+          <tr><td>(0, 1)</td><td>[1, 0]</td><td>[1, 0]</td><td><strong>1</strong></td></tr>
+          <tr><td>(1, 0)</td><td>[1, 0]</td><td>[1, 0]</td><td><strong>1</strong></td></tr>
+          <tr><td>(1, 1)</td><td>[2, 1]</td><td>[2, 1]</td><td>2 − 2×1 = <strong>0</strong></td></tr>
+        </tbody>
+      </table>
+      <p>隐层将两正例重合映射到 [1, 0]，使原空间交错的四点在特征空间线性可分。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：误以为堆叠无激活函数的纯线性层能提升表达能力。实际上 <var>W</var><sup>(2)</sup>(<var>W</var><sup>(1)</sup><var>x</var>+<var>b</var><sup>(1)</sup>)+<var>b</var><sup>(2)</sup> = (<var>W</var><sup>(2)</sup><var>W</var><sup>(1)</sup>)<var>x</var> + (<var>W</var><sup>(2)</sup><var>b</var><sup>(1)</sup>+<var>b</var><sup>(2)</sup>) 仍是单层仿射变换，依旧无法解决 XOR。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 2 章 ==================== -->
+  <section id="s2">
+    <h2>激活函数与数值稳定损失</h2>
+    <p><strong>直觉动机</strong>：阶跃函数处处导数为 0，无法用梯度下降训练；我们需要非线性的同时保持清晰梯度。此外，分类头常用指数 Softmax 与对数交叉熵，在 float64 下 e<sup>710</sup> 即上溢为 <code>inf</code>、e<sup>−750</sup> 下溢为 <code>0</code>，直接相除或取对数会产生 <code>NaN</code>。</p>
+
+    <table>
+      <thead><tr><th>激活函数</th><th>公式</th><th>导数</th><th>核心性质</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Sigmoid</strong></td><td><var>σ</var>(<var>z</var>) = <span class="frac"><span>1</span><span>1+e<sup>−<var>z</var></sup></span></span></td><td><var>σ</var>(<var>z</var>)(1−<var>σ</var>(<var>z</var>))</td><td>值域 (0,1)，最大导数仅 <strong>1/4</strong>，深层连乘易梯度消失，输出非零均值。</td></tr>
+        <tr><td><strong>Tanh</strong></td><td><span class="frac"><span>e<sup><var>z</var></sup>−e<sup>−<var>z</var></sup></span><span>e<sup><var>z</var></sup>+e<sup>−<var>z</var></sup></span></span></td><td>1 − tanh<sup>2</sup>(<var>z</var>)</td><td>值域 (−1,1) 零均值，中心导数为 1；|<var>z</var>|&gt;3 时仍饱和。</td></tr>
+        <tr><td><strong>ReLU</strong></td><td>max(0, <var>z</var>)</td><td>1 (<var>z</var>&gt;0)；0 (<var>z</var>&lt;0)</td><td>正区无饱和、计算快；若大步长推入 <var>z</var>&lt;0 会发生<strong>死亡 ReLU</strong>。</td></tr>
+        <tr><td><strong>GELU</strong></td><td><var>z</var> · Φ(<var>z</var>)</td><td>Φ(<var>z</var>) + <var>zφ</var>(<var>z</var>)</td><td>光滑非单调门控（近似 0.5<var>z</var>[1+tanh(√(2/π)(<var>z</var>+0.044715<var>z</var><sup>3</sup>))]），Transformer 首选。</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box def">
+      <p><strong>Log-Sum-Exp 技巧与稳定交叉熵</strong>：给定 logits <var>z</var> ∈ ℝ<sup><var>K</var></sup> 与独热标签 <var>y</var>（第 <var>c</var> 类为 1），令 <var>m</var> = max<sub><var>j</var></sub> <var>z</var><sub><var>j</var></sub>。利用指数平移不变性，分子分母同乘 e<sup>−<var>m</var></sup>：</p>
+    </div>
+    <div class="math">softmax(<var>z</var>)<sub><var>i</var></sub> = <span class="frac"><span>e<sup><var>z</var><sub><var>i</var></sub>−<var>m</var></sup></span><span>∑<sub><var>j</var></sub> e<sup><var>z</var><sub><var>j</var></sub>−<var>m</var></sup></span></span>，　LSE(<var>z</var>) = <var>m</var> + ln ∑<sub><var>j</var></sub> e<sup><var>z</var><sub><var>j</var></sub>−<var>m</var></sup></div>
+    <p>因为 <var>z</var><sub><var>j</var></sub> − <var>m</var> ≤ 0 且至少有一项为 0，分母严格落在 [1, <var>K</var>]，<strong>彻底杜绝上溢与全零下溢</strong>。交叉熵 <var>L</var> = −<var>z</var><sub><var>c</var></sub> + LSE(<var>z</var>)，且梯度极简：<strong>∇<sub><var>z</var></sub><var>L</var> = <var>p</var> − <var>y</var></strong>。</p>
+
+    <div class="box ex">
+      <p><strong>例题与 NumPy 对比　大尺度 logits 稳定性实测</strong></p>
+      <p>设 <var>z</var> = [1000.0, 1001.0, 999.0]，真值为第 1 类。朴素 <code>np.exp(z)</code> 溢出得 <code>[inf, inf, inf]</code>，相除变成 <code>[nan, nan, nan]</code>；取 <var>m</var>=1001.0 平移为 [−1, 0, −2]，分母 ∑e<sup><var>z</var>−<var>m</var></sup> ≈ 1.503215，稳定概率为 <strong>[0.244728, 0.665241, 0.090031]</strong>，交叉熵 = −1001 + (1001 + ln 1.503215) = <strong>0.407606</strong>。同理当 <var>z</var>=[−1000, −1001, −999] 时朴素指数全下溢为 0，稳定法仍得精确结果。</p>
+    </div>
+
+<pre><code class="language-python">import numpy as np
+
+z = np.array([1000.0, 1001.0, 999.0])
+with np.errstate(over="ignore", invalid="ignore"):
+    naive_p = np.exp(z) / np.sum(np.exp(z))  # [nan, nan, nan]
+
+m = np.max(z)
+exp_s = np.exp(z - m)
+stable_p = exp_s / np.sum(exp_s)             # [0.244728, 0.665241, 0.090031]
+loss = -z[1] + m + np.log(np.sum(exp_s))     # 0.407606
+print("朴素:", naive_p, "稳定:", np.round(stable_p, 6), "损失:", round(loss, 6))</code></pre>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：在框架中先做一次 <code>Softmax</code> 再喂给期望 logits 的 <code>CrossEntropyLoss</code>，导致双重归一化压缩概率差与梯度；末层应直接输出 logits。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 3 章 ==================== -->
+  <section id="s3">
+    <h2>反向传播全流程手算</h2>
+    <p><strong>直觉动机</strong>：对亿级参数做有限差分需要亿次前向，而反向传播沿着计算图逆序传递上游偏导并复用前向缓存，仅需<strong>一次前向 + 一次反向</strong>即可算清全部参数梯度。</p>
+
+    <div class="box def">
+      <p><strong>计算图局部 VJP 法则</strong>：若节点计算 <var>v</var> = <var>g</var>(<var>u</var>)，已知上游梯度 ∂<var>L</var>/∂<var>v</var>，则下游梯度 ∂<var>L</var>/∂<var>u</var> = (∂<var>v</var>/∂<var>u</var>)<sup>ᵀ</sup> (∂<var>L</var>/∂<var>v</var>)。多分支汇合时各支梯度相加。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题　2-2-1 Sigmoid 网络全流程手算（BCE 损失，保留 6 位小数）</strong></p>
+      <p>设 <var>x</var> = [1.0, 2.0]<sup>ᵀ</sup>, <var>y</var> = 1.0, 学习率 <var>η</var> = 0.5；参数 <var>W</var><sup>(1)</sup> = [[0.1, 0.2], [−0.3, 0.4]], <var>b</var><sup>(1)</sup> = [0.1, −0.1]<sup>ᵀ</sup>, <var>W</var><sup>(2)</sup> = [0.5, −0.6], <var>b</var><sup>(2)</sup> = 0.2。</p>
+      <p><strong>1. 前向传播</strong>：</p>
+      <ul>
+        <li><var>z</var><sub>1</sub><sup>(1)</sup> = 0.1×1 + 0.2×2 + 0.1 = <strong>0.6</strong>；　<var>z</var><sub>2</sub><sup>(1)</sup> = −0.3×1 + 0.4×2 − 0.1 = <strong>0.4</strong></li>
+        <li><var>a</var><sup>(1)</sup> = <var>σ</var>([0.6, 0.4]) = <strong>[0.645656, 0.598688]<sup>ᵀ</sup></strong></li>
+        <li><var>z</var><sup>(2)</sup> = 0.5×0.645656 − 0.6×0.598688 + 0.2 = <strong>0.163616</strong></li>
+        <li><var>ŷ</var> = <var>σ</var>(0.163616) = <strong>0.540813</strong>；　<var>L</var><sub>BCE</sub> = −ln(0.540813) = <strong>0.614682</strong>（若用 MSE = 0.5(<var>ŷ</var>−<var>y</var>)<sup>2</sup> 值为 0.105426）</li>
+      </ul>
+      <p><strong>2. 反向传播</strong>：</p>
+      <ul>
+        <li>输出端（Sigmoid+BCE 化简）：d<var>z</var><sup>(2)</sup> = <var>ŷ</var> − <var>y</var> = 0.540813 − 1 = <strong>−0.459187</strong>（对比：MSE 需多乘 <var>ŷ</var>(1−<var>ŷ</var>) 得 −0.114032）</li>
+        <li>第二层参数：d<var>W</var><sup>(2)</sup> = d<var>z</var><sup>(2)</sup>(<var>a</var><sup>(1)</sup>)<sup>ᵀ</sup> = <strong>[−0.296477, −0.274910]</strong>，　d<var>b</var><sup>(2)</sup> = <strong>−0.459187</strong></li>
+        <li>回传隐层：d<var>a</var><sup>(1)</sup> = (<var>W</var><sup>(2)</sup>)<sup>ᵀ</sup>d<var>z</var><sup>(2)</sup> = [0.5×(−0.459187), (−0.6)×(−0.459187)] = <strong>[−0.229594, 0.275512]<sup>ᵀ</sup></strong></li>
+        <li>乘 Sigmoid 导数 <var>a</var><sup>(1)</sup>⊙(1−<var>a</var><sup>(1)</sup>) = [0.228784, 0.240261]<sup>ᵀ</sup>：d<var>z</var><sup>(1)</sup> = <strong>[−0.052527, 0.066195]<sup>ᵀ</sup></strong></li>
+        <li>第一层参数：d<var>W</var><sup>(1)</sup> = d<var>z</var><sup>(1)</sup><var>x</var><sup>ᵀ</sup> = <strong>[[−0.052527, −0.105055], [0.066195, 0.132390]]</strong>，　d<var>b</var><sup>(1)</sup> = <strong>[−0.052527, 0.066195]<sup>ᵀ</sup></strong></li>
+      </ul>
+      <p><strong>3. 一步更新（<var>θ</var> ← <var>θ</var> − 0.5·d<var>θ</var>）</strong>：<var>W</var><sub>new</sub><sup>(2)</sup> = [0.648239, −0.462545], <var>b</var><sub>new</sub><sup>(2)</sup> = 0.429594；<var>W</var><sub>new</sub><sup>(1)</sup> = [[0.126264, 0.252527], [−0.333097, 0.333805]], <var>b</var><sub>new</sub><sup>(1)</sup> = [0.126264, −0.133097]<sup>ᵀ</sup>。新预测 <var>ŷ</var><sub>new</sub> = <strong>0.649410</strong>，损失降至 <strong>0.431691</strong>。</p>
+    </div>
+
+<pre><code class="language-python">import numpy as np
+
+sig = lambda z: 1.0 / (1.0 + np.exp(-z))
+x, y = np.array([[1.0], [2.0]]), 1.0
+W1, b1 = np.array([[0.1, 0.2], [-0.3, 0.4]]), np.array([[0.1], [-0.1]])
+W2, b2 = np.array([[0.5, -0.6]]), np.array([[0.2]])
+
+z1 = W1 @ x + b1; a1 = sig(z1); z2 = W2 @ a1 + b2; yh = sig(z2)
+dz2 = yh - y; dW2 = dz2 @ a1.T; db2 = dz2
+dz1 = (W2.T @ dz2) * a1 * (1 - a1); dW1 = dz1 @ x.T; db1 = dz1
+
+# 有限差分数值梯度检验（最大误差约 3.65e-11）
+eps = 1e-6; num_dW1 = np.zeros_like(W1)
+for i in range(2):
+    for j in range(2):
+        Wp, Wm = W1.copy(), W1.copy(); Wp[i, j] += eps; Wm[i, j] -= eps
+        lp = -np.log(sig(W2 @ sig(Wp @ x + b1) + b2)).item()
+        lm = -np.log(sig(W2 @ sig(Wm @ x + b1) + b2)).item()
+        num_dW1[i, j] = (lp - lm) / (2 * eps)
+print("dW1:", np.round(dW1, 6).tolist(), "数值误差:", np.max(np.abs(dW1 - num_dW1)))</code></pre>
+
+    <h3>推广为批量矩阵形式</h3>
+    <p>将 <var>B</var> 个列样本拼为 <var>A</var><sup>(0)</sup> ∈ ℝ<sup><var>d</var><sub>0</sub>×<var>B</var></sup>，对平均损失 <var>J</var> = (1/<var>B</var>)∑<sub><var>k</var></sub><var>L</var><sup>(<var>k</var>)</sup>，记 d<var>Z</var><sup>(<var>l</var>)</sup> ∈ ℝ<sup><var>d</var><sub><var>l</var></sub>×<var>B</var></sup> 为逐样本梯度矩阵，则各层反向公式为：</p>
+    <div class="math">d<var>Z</var><sup>(<var>l</var>)</sup> = d<var>A</var><sup>(<var>l</var>)</sup> ⊙ <var>σ</var>'(<var>Z</var><sup>(<var>l</var>)</sup>)，　d<var>W</var><sup>(<var>l</var>)</sup> = <span class="frac"><span>1</span><span><var>B</var></span></span> d<var>Z</var><sup>(<var>l</var>)</sup> (<var>A</var><sup>(<var>l</var>−1)</sup>)<sup>ᵀ</sup>，　d<var>b</var><sup>(<var>l</var>)</sup> = <span class="frac"><span>1</span><span><var>B</var></span></span> ∑<sub><var>k</var>=1</sub><sup><var>B</var></sup> d<var>Z</var><sup>(<var>l</var>)</sup><sub>:,<var>k</var></sub>，　d<var>A</var><sup>(<var>l</var>−1)</sup> = (<var>W</var><sup>(<var>l</var>)</sup>)<sup>ᵀ</sup> d<var>Z</var><sup>(<var>l</var>)</sup></div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：手算求 d<var>W</var> 时误用 d<var>A</var> 代替 d<var>Z</var> 漏乘激活导数；PyTorch 中忘记调用 <code>optimizer.zero_grad()</code> 导致多轮梯度累加。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 4 章 ==================== -->
+  <section id="s4">
+    <h2>权重初始化与激活方差守恒</h2>
+    <p><strong>直觉动机</strong>：如果每层将激活方差缩小一半，20 层后信号仅剩 0.5<sup>20</sup> ≈ 10<sup>−6</sup>，深层特征与浅层梯度一同归零；若每层放大一倍，信号迅速溢出。好的初始化应使每层激活与梯度的方差在前向与反向传播中保持在 O(1)。</p>
+
+    <div class="box thm">
+      <p><strong>Xavier 与 Kaiming 方差推导</strong>：对线性层 <var>z</var><sub><var>j</var></sub> = ∑<sub><var>i</var>=1</sub><sup><var>n</var><sub>in</sub></sup> <var>w</var><sub><var>ji</var></sub><var>x</var><sub><var>i</var></sub>，设权重独立同分布且零均值（方差 <var>σ</var><sub><var>w</var></sub><sup>2</sup>）并与输入独立，则 Var(<var>z</var><sub><var>j</var></sub>) = <var>n</var><sub>in</sub> <var>σ</var><sub><var>w</var></sub><sup>2</sup> E[<var>x</var><sub><var>i</var></sub><sup>2</sup>]。</p>
+      <ul>
+        <li><strong>Xavier（线性 / Tanh）</strong>：Tanh 原点斜率为 1（E[<var>x</var><sup>2</sup>] ≈ Var(<var>z</var>)），前向守恒需 <var>n</var><sub>in</sub><var>σ</var><sub><var>w</var></sub><sup>2</sup> = 1，反向需 <var>n</var><sub>out</sub><var>σ</var><sub><var>w</var></sub><sup>2</sup> = 1，折中取 <var>σ</var><sub><var>w</var></sub><sup>2</sup> = <strong>2 / (<var>n</var><sub>in</sub> + <var>n</var><sub>out</sub>)</strong>（均匀分布 <var>U</var>[−<var>a</var>,<var>a</var>] 取 <var>a</var> = √(6/(<var>n</var><sub>in</sub>+<var>n</var><sub>out</sub>))）。</li>
+        <li><strong>Kaiming / He（ReLU）</strong>：对称分布经 ReLU 截去负半轴后，二阶矩减半：E[ReLU(<var>z</var>)<sup>2</sup>] = <span class="frac"><span>1</span><span>2</span></span> Var(<var>z</var>)。代入上式得 <span class="frac"><span>1</span><span>2</span></span><var>n</var><sub>in</sub><var>σ</var><sub><var>w</var></sub><sup>2</sup> = 1，即 <strong><var>σ</var><sub><var>w</var></sub><sup>2</sup> = 2 / <var>n</var><sub>in</sub></strong>（均匀界 <var>a</var> = √(6/<var>n</var><sub>in</sub>)）。</li>
+      </ul>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题与 NumPy 实测　20 层宽度 256 ReLU 网络的方差演化</strong></p>
+      <table>
+        <thead><tr><th>初始化方案</th><th>L0 方差</th><th>L5 方差</th><th>L10 方差</th><th>L20 方差</th></tr></thead>
+        <tbody>
+          <tr><td>过小常量 (std = 0.01)</td><td>1.0065</td><td>2.316 × 10<sup>−10</sup></td><td>4.040 × 10<sup>−20</sup></td><td>3.595 × 10<sup>−39</sup></td></tr>
+          <tr><td>Xavier (std = 1/√256)</td><td>1.0025</td><td>2.273 × 10<sup>−2</sup></td><td>9.834 × 10<sup>−4</sup></td><td>1.694 × 10<sup>−6</sup></td></tr>
+          <tr><td><strong>Kaiming (std = √(2/256))</strong></td><td>0.9980</td><td>0.9336</td><td>0.6063</td><td><strong>0.5710</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+<pre><code class="language-python">import numpy as np
+rng = np.random.default_rng(42)
+
+def sim_var(std_fn, layers=20, width=256, batch=512):
+    h = rng.standard_normal((batch, width))
+    out = [np.var(h)]
+    for _ in range(layers):
+        W = rng.normal(0.0, std_fn(width), size=(width, width))
+        h = np.maximum(0.0, h @ W.T)
+        out.append(np.var(h))
+    return out
+
+for name, fn in [("Small", lambda n: 0.01), ("Xavier", lambda n: np.sqrt(1/n)), ("Kaiming", lambda n: np.sqrt(2/n))]:
+    v = sim_var(fn)
+    print(f"{name:8s} L0={v[0]:.4f} L5={v[5]:.3e} L10={v[10]:.3e} L20={v[20]:.3e}")</code></pre>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：把均匀分布 <var>U</var>[−<var>a</var>,<var>a</var>] 的边界 <var>a</var> 误作标准差 <var>σ</var>（实际方差是 <var>a</var><sup>2</sup>/3，会少掉 √3 倍尺度）；在深层 ReLU 网络沿用 Xavier 导致方差以 2<sup>−<var>L</var></sup> 坍缩。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 5 章 ==================== -->
+  <section id="s5">
+    <h2>归一化层：BatchNorm 与 LayerNorm</h2>
+    <p><strong>直觉动机</strong>：初始化只保住第 0 步分布。随着训练推进，各特征维度尺度差异会让损失曲面变得狭长、条件数恶化。在层间插入归一化把特征拉回零均值、单位方差，再由可学习参数 <var>γ</var>, <var>β</var> 恢复表达范围，可大幅平滑优化地形并支持更大学习率。</p>
+
+    <div class="box def">
+      <p><strong>计算轴区别</strong>：对于特征矩阵 <var>X</var> ∈ ℝ<sup><var>B</var>×<var>D</var></sup>（<var>B</var> 样本数，<var>D</var> 特征维数），归一化形式均为 <var>x̂</var> = (<var>X</var> − <var>μ</var>)/√(<var>σ</var><sup>2</sup>+<var>ε</var>)、<var>y</var> = <var>γ</var>⊙<var>x̂</var> + <var>β</var>（<var>γ</var>,<var>β</var> ∈ ℝ<sup><var>D</var></sup>），差别在于均值与方差的归约轴：</p>
+      <ul>
+        <li><strong>BatchNorm（沿批维 <var>B</var>）</strong>：对每个特征 <var>j</var>，跨当前小批量全部样本求 <var>μ</var><sub><var>j</var></sub><sup>BN</sup>、<var>σ</var><sub><var>j</var></sub><sup>2</sup>（卷积图像沿 <var>B</var>,<var>H</var>,<var>W</var> 跨样本同通道）。</li>
+        <li><strong>LayerNorm（沿特征维 <var>D</var>）</strong>：对每个样本 <var>b</var>，在其自身 <var>D</var> 个特征上独立求 <var>μ</var><sub><var>b</var></sub><sup>LN</sup>、<var>σ</var><sub><var>b</var></sub><sup>2</sup>，样本间互不依赖。</li>
+      </ul>
+    </div>
+
+    <p><strong>训练与推理差异</strong>：<strong>BatchNorm</strong> 训练期用当前 mini-batch 统计量，并用动量 <var>m</var>（如 0.1）维护滑动均值/无偏方差 <var>μ</var><sub>run</sub> ← (1−<var>m</var>)<var>μ</var><sub>run</sub> + <var>mμ</var><sub>batch</sub>；推理期冻结使用滑动统计量，使单样本推理确定且有效。<strong>LayerNorm</strong> 不依赖批维，训练与推理计算公式完全一致，因此成为 Transformer 首选。</p>
+
+    <div class="box ex">
+      <p><strong>例题　二元向量手算 LayerNorm，并与 BatchNorm 对比</strong></p>
+      <p>设两样本矩阵 <var>X</var> = [[5.0, 1.0], [7.0, 5.0]]，仿射参数 <var>γ</var> = [1.5, 0.5], <var>β</var> = [0.2, −0.3]，忽略 <var>ε</var>。</p>
+      <ul>
+        <li><strong>LayerNorm（按行）</strong>：样本 1 [5, 1] 均值 <var>μ</var>=3.0、方差 <var>σ</var><sup>2</sup> = [(5−3)<sup>2</sup>+(1−3)<sup>2</sup>]/2 = 4.0 (<var>σ</var>=2.0) ⇒ <var>x̂</var><sup>(1)</sup> = <strong>[1.0, −1.0]</strong>，仿射得 <var>y</var><sup>(1)</sup> = [1.5×1+0.2, 0.5×(−1)−0.3] = <strong>[1.7, −0.8]</strong>；样本 2 [7, 5] 均值 6.0、标准差 1.0 ⇒ <var>x̂</var><sup>(2)</sup> = <strong>[1.0, −1.0]</strong>，<var>y</var><sup>(2)</sup> = <strong>[1.7, −0.8]</strong>。</li>
+        <li><strong>BatchNorm（按列）</strong>：第 0 维列 [5, 7] 均值 6.0、标准差 1.0 ⇒ [−1, +1]；第 1 维列 [1, 5] 均值 3.0、标准差 2.0 ⇒ [−1, +1]。BN 标准化结果为样本 1 → <strong>[−1.0, −1.0]</strong>、样本 2 → <strong>[+1.0, +1.0]</strong>（与 LN 截然不同）。若从零初始化滑动统计（<var>m</var>=0.1，无偏批方差 2×[1, 4]=[2, 8]），一步后更新为 <var>μ</var><sub>run</sub>=[0.6, 0.3], <var>σ</var><sub>run</sub><sup>2</sup>=[1.1, 1.7]。</li>
+      </ul>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：验证或单样本推理时忘记调用 <code>model.eval()</code>，导致 BN 仍使用当前 batch 统计量（单样本方差为 0，归一化输出全部塌缩）；或误把 LN 的可学习参数 <var>γ</var>,<var>β</var> 当成标量。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 6 章 ==================== -->
+  <section id="s6">
+    <h2>泛化、过拟合诊断与正则化</h2>
+    <p><strong>直觉动机</strong>：模型参数越多，越容易记住训练集中独有的随机噪声（高方差/过拟合）。正则化的核心是通过显式衰减参数规模或随机扰动隐藏节点，压缩有效假设空间。</p>
+
+    <div class="box def">
+      <p><strong>L2 正则 vs 解耦权重衰减（AdamW）</strong>：在纯 SGD 中，损失加 (<var>λ</var>/2)‖<var>θ</var>‖<sub>2</sub><sup>2</sup> 使更新变为 <var>θ</var><sub><var>t</var>+1</sub> = (1−<var>ηλ</var>)<var>θ</var><sub><var>t</var></sub> − <var>ηg</var><sub><var>t</var></sub>，与权重衰减完全等价。但在 Adam 中，若把 <var>λθ</var> 混入梯度，衰减项会被二阶矩分母 √<var>v̂</var><sub><var>t</var></sub> 缩放——历史梯度大的参数受到的正则惩罚反而变小！<strong>AdamW</strong> 将衰减从自适应分母中解耦：</p>
+    </div>
+    <div class="math"><var>θ</var><sub><var>t</var>+1</sub> = (1 − <var>ηλ</var>)<var>θ</var><sub><var>t</var></sub> − <span class="frac"><span><var>η m̂</var><sub><var>t</var></sub></span><span>√<var>v̂</var><sub><var>t</var></sub> + <var>ε</var></span></span></div>
+
+    <div class="box thm">
+      <p><strong>Inverted Dropout 期望守恒推导</strong>：设丢弃概率为 <var>p</var>，训练时独立采样 <var>m</var><sub><var>i</var></sub> ~ Bernoulli(1−<var>p</var>) 并反向缩放 <var>h̃</var><sub><var>i</var></sub> = <span class="frac"><span><var>m</var><sub><var>i</var></sub></span><span>1−<var>p</var></span></span> <var>h</var><sub><var>i</var></sub>。由于 E[<var>m</var><sub><var>i</var></sub>] = 1−<var>p</var>，故 E[<var>h̃</var><sub><var>i</var></sub>] = <span class="frac"><span>1−<var>p</var></span><span>1−<var>p</var></span></span> <var>h</var><sub><var>i</var></sub> = <var>h</var><sub><var>i</var></sub>（方差为 [<var>p</var>/(1−<var>p</var>)]<var>h</var><sub><var>i</var></sub><sup>2</sup>）。推理时直接输出 <var>h</var><sub><var>i</var></sub> 即可保持期望无缝衔接。</p>
+    </div>
+
+    <table>
+      <thead><tr><th>训练/验证曲线现象</th><th>诊断</th><th>应对动作</th></tr></thead>
+      <tbody>
+        <tr><td>训练与验证损失<strong>双高停滞</strong></td><td>欠拟合 / 优化受阻</td><td>增大容量、调高学习率、检查数据与梯度链</td></tr>
+        <tr><td>训练损失继续降，验证损失<strong>先降后升</strong></td><td>过拟合（泛化间隙扩大）</td><td>Early Stopping、数据增强、增大 AdamW <var>λ</var> 或 Dropout</td></tr>
+        <tr><td>损失震荡或跳成 <code>NaN</code></td><td>步长过大 / 数值溢出</td><td>降低学习率、梯度裁剪、加入 Warmup 与归一化</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box ex">
+      <p><strong>例题　Dropout 反向缩放与 AdamW 解耦衰减对比</strong></p>
+      <p>(1) 设 <var>h</var> = [2.0, −4.0, 1.0, 3.0]，<var>p</var> = 0.2，掩码 <var>m</var> = [1, 0, 1, 1]，训练输出为 <var>h</var>⊙<var>m</var>/0.8 = <strong>[2.5, 0.0, 1.25, 3.75]</strong>；10 万次采样均值为 [1.997, −3.993, 1.001, 2.999] ≈ <var>h</var>。</p>
+      <p>(2) 设两参数同为 <var>θ</var>=2.0，当前数据梯度围绕 0 震荡（<var>m̂</var>≈0），历史尺度分别为 √<var>v̂</var><sub>A</sub>=0.1 与 √<var>v̂</var><sub>B</sub>=10.0，取 <var>λ</var>=0.1, <var>η</var>=0.01。若用 Adam+L2，单步衰减幅度按 <var>ηλθ</var>/√<var>v̂</var> 分别为 0.02 与 0.0002（相差 <strong>100 倍</strong>）；而 AdamW 对两参数均匀衰减 <var>ηλθ</var> = <strong>0.002</strong>。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：推理时忘记关闭 Dropout；把 Dropout 放到网络最后输出层；在 Adam 优化器中误以为 L2 惩罚等价于 Weight Decay。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 7 章 ==================== -->
+  <section id="s7">
+    <h2>卷积网络与残差连接</h2>
+    <p><strong>直觉动机</strong>：全连接处理高分辨率图像参数量爆炸且丧失空间平移不变性；卷积通过局部感受野与权值共享压缩参数。但当网络极深时会出现“退化现象”（连训练误差都升高）——残差连接在非线性块旁并联一条恒等高速路，让深层至少能轻松退化为恒等映射并无损回传梯度。</p>
+
+    <div class="box def">
+      <p><strong>卷积输出尺寸、参数量与感受野</strong>：输入 <var>C</var><sub>in</sub>×<var>H</var><sub>in</sub>×<var>W</var><sub>in</sub> 经 <var>C</var><sub>out</sub> 个核宽 <var>K</var>、填充 <var>P</var>、步幅 <var>S</var> 的二维卷积：</p>
+    </div>
+    <div class="math"><var>H</var><sub>out</sub> = ⌊<span class="frac"><span><var>H</var><sub>in</sub> + 2<var>P</var> − <var>K</var></span><span><var>S</var></span></span>⌋ + 1，　参数量 = <var>C</var><sub>out</sub> × (<var>C</var><sub>in</sub><var>K</var><sup>2</sup> + 1)</div>
+    <p>感受野 <var>r</var><sub>0</sub>=1, <var>j</var><sub>0</sub>=1，逐层递推：<strong><var>r</var><sub><var>l</var></sub> = <var>r</var><sub><var>l</var>−1</sub> + (<var>K</var><sub><var>l</var></sub> − 1)<var>j</var><sub><var>l</var>−1</sub></strong>，有效跨度 <strong><var>j</var><sub><var>l</var></sub> = <var>j</var><sub><var>l</var>−1</sub><var>S</var><sub><var>l</var></sub></strong>。</p>
+
+    <div class="box thm">
+      <p><strong>残差恒等梯度通路推导</strong>：残差块定义 <var>x</var><sub><var>l</var>+1</sub> = <var>x</var><sub><var>l</var></sub> + <var>F</var>(<var>x</var><sub><var>l</var></sub>; <var>W</var><sub><var>l</var></sub>)，跨多层展开得 <var>x</var><sub><var>L</var></sub> = <var>x</var><sub><var>l</var></sub> + ∑<sub><var>i</var>=<var>l</var></sub><sup><var>L</var>−1</sup> <var>F</var>(<var>x</var><sub><var>i</var></sub>; <var>W</var><sub><var>i</var></sub>)。反向求导得：</p>
+      <div class="math"><span class="frac"><span>∂<var>L</var></span><span>∂<var>x</var><sub><var>l</var></sub></span></span> = <span class="frac"><span>∂<var>L</var></span><span>∂<var>x</var><sub><var>L</var></sub></span></span> · [ <var>I</var> + <span class="frac"><span>∂</span><span>∂<var>x</var><sub><var>l</var></sub></span></span> ∑<sub><var>i</var>=<var>l</var></sub><sup><var>L</var>−1</sup> <var>F</var>(<var>x</var><sub><var>i</var></sub>; <var>W</var><sub><var>i</var></sub>) ]</div>
+      <p>其中的恒等矩阵 <var>I</var> 保证高层梯度可以直接无衰减穿透回浅层，避免深度连乘造成的梯度消失与优化退化。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题　(a) 两层卷积尺寸、参数与感受野；(b) 20 层直连 vs 残差梯度范数对比</strong></p>
+      <p><strong>(a)</strong> 输入 3×32×32 依次通过 Conv(16, <var>K</var>=3, <var>P</var>=1, <var>S</var>=1) 与 Conv(32, <var>K</var>=3, <var>P</var>=1, <var>S</var>=2)：</p>
+      <ul>
+        <li>第 1 层：尺寸 ⌊(32+2−3)/1⌋+1 = <strong>32</strong>（16×32×32）；参数 = 16×(3×3×3+1) = <strong>448</strong>；<var>r</var><sub>1</sub>=<strong>3</strong>, <var>j</var><sub>1</sub>=1。</li>
+        <li>第 2 层：尺寸 ⌊(32+2−3)/2⌋+1 = <strong>16</strong>（32×16×16）；参数 = 32×(16×3×3+1) = <strong>4640</strong>（合计 <strong>5088</strong>）；<var>r</var><sub>2</sub> = 3+(3−1)×1 = <strong>5</strong>, <var>j</var><sub>2</sub> = 2。</li>
+      </ul>
+      <p><strong>(b)</strong> 用 NumPy 模拟 20 个 64×64 权重块（std=0.5/√64），初始梯度为全 1（范数 8.0）：直连网络回传 20 层后梯度范数跌至 <strong>6.923 × 10<sup>−6</sup></strong>，而残差通路保持在 <strong>63.183</strong>。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：计算卷积参数量时漏掉输入通道 <var>C</var><sub>in</sub>；卷积接 BN 时仍保留冗余偏置 <var>b</var>（其实会被 BN 减均值完全抵消）。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 8 章 ==================== -->
+  <section id="s8">
+    <h2>自注意力机制概览</h2>
+    <p><strong>直觉动机</strong>：RNN 需要 O(<var>T</var>) 步顺序传递远距离信息，卷积也需堆多层扩大视野；自注意力让序列中任意两个词元以 Query-Key 相似度动态交互，路径长度恒为 <strong>O(1)</strong> 且可全序列并行。</p>
+
+    <div class="box def">
+      <p><strong>缩放点积注意力</strong>：给定输入序列 <var>X</var> ∈ ℝ<sup><var>T</var>×<var>d</var></sup>，线性投影得 <var>Q</var>=<var>XW</var><sub><var>Q</var></sub>, <var>K</var>=<var>XW</var><sub><var>K</var></sub> ∈ ℝ<sup><var>T</var>×<var>d</var><sub><var>k</var></sub></sup> 与 <var>V</var>=<var>XW</var><sub><var>V</var></sub> ∈ ℝ<sup><var>T</var>×<var>d</var><sub><var>v</var></sub></sup>：</p>
+    </div>
+    <div class="math">Attention(<var>Q</var>, <var>K</var>, <var>V</var>) = softmax(<span class="frac"><span><var>QK</var><sup>ᵀ</sup></span><span>√<var>d</var><sub><var>k</var></sub></span></span>) <var>V</var></div>
+    <p><strong>为什么除以 √<var>d</var><sub><var>k</var></sub>？</strong>若 <var>q</var>,<var>k</var> 各分量独立零均值、单位方差，点积 <var>q</var><sup>ᵀ</sup><var>k</var> 的方差恰为 <var>d</var><sub><var>k</var></sub>。高维下未缩放的点积绝对值极大，将 Softmax 推向饱和极端导致梯度接近于 0；除以 √<var>d</var><sub><var>k</var></sub> 可将方差稳回 1。</p>
+
+    <div class="box ex">
+      <p><strong>例题　3 个词向量手算缩放点积注意力并用 NumPy 核对</strong></p>
+      <p>设 <var>T</var>=3, <var>d</var><sub><var>k</var></sub>=<var>d</var><sub><var>v</var></sub>=2：<var>Q</var> = [[1,0],[0,1],[1,1]], <var>K</var> = [[1,0],[1,1],[0,2]], <var>V</var> = [[1,2],[0,1],[2,0]]。</p>
+      <ol>
+        <li>点积 <var>QK</var><sup>ᵀ</sup> = [[1, 1, 0], [0, 1, 2], [1, 2, 2]]；除以 √2 ≈ 1.414214 得分数矩阵 <var>S</var> = [[0.707107, 0.707107, 0], [0, 0.707107, 1.414214], [0.707107, 1.414214, 1.414214]]。</li>
+        <li>按行 Softmax 得权重 <var>A</var>：第 1 行 e<sup>0.707107</sup> ≈ 2.028115、和 5.056230 ⇒ <strong>[0.401112, 0.401112, 0.197776]</strong>；第 2 行 <strong>[0.140029, 0.283995, 0.575975]</strong>；第 3 行 <strong>[0.197776, 0.401112, 0.401112]</strong>。</li>
+        <li>输出 <var>O</var> = <var>AV</var>：第 1 行 0.401112[1,2]+0.401112[0,1]+0.197776[2,0] = <strong>[0.796664, 1.203336]</strong>；第 2 行 <strong>[1.291980, 0.564054]</strong>；第 3 行 <strong>[1.000000, 0.796664]</strong>。</li>
+      </ol>
+    </div>
+
+<pre><code class="language-python">import numpy as np
+Q = np.array([[1.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
+K = np.array([[1.0, 0.0], [1.0, 1.0], [0.0, 2.0]])
+V = np.array([[1.0, 2.0], [0.0, 1.0], [2.0, 0.0]])
+
+scores = (Q @ K.T) / np.sqrt(Q.shape[1])
+s_shift = scores - np.max(scores, axis=1, keepdims=True)
+A = np.exp(s_shift) / np.sum(np.exp(s_shift), axis=1, keepdims=True)
+print("权重:\n", np.round(A, 6), "\n输出:\n", np.round(A @ V, 6))</code></pre>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：(1) 自注意力复杂度为 O(<var>T</var><sup>2</sup><var>d</var><sub><var>k</var></sub>)，长序列显存消耗平方级增长；(2) 注意力本身对词序置换对称，不加位置编码无法辨别词序；(3) 因果掩码必须在 Softmax 前将未来位置置为 −∞，而非在 Softmax 后乘 0。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 9 章 ==================== -->
+  <section id="s9">
+    <h2>从零训练实战与十条调试清单</h2>
+    <p><strong>直觉动机</strong>：亲手用纯 NumPy 写出前向、数值稳定损失、反向传播与更新闭环，才能彻底消除对深度学习框架的“黑盒依赖”。下面我们在双月（Two Moons）非线性二分类数据上从零训练 2 → 32 → 1 两层 MLP。</p>
+
+<pre><code class="language-python">import numpy as np
+
+def make_moons_np(n_samples=400, noise=0.12, seed=42):
+    rng = np.random.default_rng(seed)
+    n_half = n_samples // 2
+    t1, t2 = np.linspace(0, np.pi, n_half), np.linspace(0, np.pi, n_samples - n_half)
+    x1 = np.column_stack([np.cos(t1), np.sin(t1)])
+    x2 = np.column_stack([1.0 - np.cos(t2), 0.5 - np.sin(t2)])
+    X = np.vstack([x1, x2]) + rng.normal(0.0, noise, size=(n_samples, 2))
+    y = np.concatenate([np.zeros(n_half), np.ones(n_samples - n_half)])
+    idx = rng.permutation(n_samples)
+    return X[idx], y[idx]
+
+X, y = make_moons_np(400, noise=0.12, seed=42)
+X_tr, y_tr, X_te, y_te = X[:300], y[:300, None], X[300:], y[300:, None]
+mu, std = X_tr.mean(axis=0, keepdims=True), X_tr.std(axis=0, keepdims=True)
+X_tr, X_te = (X_tr - mu) / std, (X_te - mu) / std
+
+rng = np.random.default_rng(0)
+W1 = rng.normal(0.0, np.sqrt(2.0 / 2), size=(2, 32)); b1 = np.zeros((1, 32))
+W2 = rng.normal(0.0, np.sqrt(1.0 / 32), size=(32, 1)); b2 = np.zeros((1, 1))
+
+for epoch in range(1, 601):
+    Z1 = X_tr @ W1 + b1; A1 = np.maximum(0.0, Z1); Z2 = A1 @ W2 + b2
+    loss = np.mean(np.maximum(Z2, 0.0) - Z2 * y_tr + np.log1p(np.exp(-np.abs(Z2))))
+    Y_hat = 1.0 / (1.0 + np.exp(-Z2))
+    dZ2 = (Y_hat - y_tr) / len(X_tr)
+    dW2 = A1.T @ dZ2; db2 = np.sum(dZ2, axis=0, keepdims=True)
+    dZ1 = (dZ2 @ W2.T) * (Z1 > 0)
+    dW1 = X_tr.T @ dZ1; db1 = np.sum(dZ1, axis=0, keepdims=True)
+    W1 -= 0.2 * dW1; b1 -= 0.2 * db1; W2 -= 0.2 * dW2; b2 -= 0.2 * db2
+    if epoch in (1, 100, 300, 600):
+        acc = lambda X_, y_: np.mean((1/(1+np.exp(-(np.maximum(0, X_@W1+b1)@W2+b2))) >= 0.5) == y_) * 100
+        print(f"epoch={epoch:3d} loss={loss:.4f} train_acc={acc(X_tr,y_tr):.2f}% test_acc={acc(X_te,y_te):.2f}%")</code></pre>
+
+    <div class="box ex">
+      <p><strong>实测运行结果（NumPy 2.5.5 验证通过）</strong>：<code>epoch=1 loss=1.0683 train_acc=75.33% test_acc=80.00%</code> → <code>epoch=100 loss=0.2456 train_acc=90.00% test_acc=89.00%</code> → <code>epoch=300 loss=0.1609 train_acc=93.00% test_acc=94.00%</code> → <code>epoch=600 loss=0.0673 train_acc=98.67% test_acc=98.00%</code>。测试准确率稳步收敛至 <strong>98.00%</strong>。</p>
+    </div>
+
+    <div class="box note">
+      <p><strong>PyTorch 对照示例（需在安装 PyTorch 的环境运行）</strong>：</p>
+    </div>
+<pre><code class="language-python"># PyTorch 对照示例，需在安装 PyTorch 的环境运行
+import torch, torch.nn as nn
+model = nn.Sequential(nn.Linear(2, 32), nn.ReLU(), nn.Linear(32, 1))
+criterion = nn.BCEWithLogitsLoss()
+optimizer = torch.optim.SGD(model.parameters(), lr=0.2)
+X_t, y_t = torch.tensor(X_tr, dtype=torch.float32), torch.tensor(y_tr, dtype=torch.float32)
+for _ in range(600):
+    optimizer.zero_grad(); loss = criterion(model(X_t), y_t); loss.backward(); optimizer.step()</code></pre>
+
+    <h3>神经网络十条调试清单</h3>
+    <div class="box key">
+      <ol>
+        <li><strong>先检查原始数据与标准化范围</strong>：核对样本、标签分布、<code>NaN/Inf</code>；测试集仅使用训练集均值方差。</li>
+        <li><strong>验证初始零基线损失</strong>：随机初始化下 <var>K</var> 分类交叉熵应接近 ln <var>K</var>（二分类 ≈ 0.693），偏差过大即有逻辑 Bug。</li>
+        <li><strong>先过拟合单批次（Overfit One Tiny Batch）</strong>：抽取 2–8 个样本并关闭 Dropout 与 Weight Decay，若几百步内无法把这几个样本的损失压近 0，必有反向传播、损失或标签对齐错误，切勿在全量数据调参。</li>
+        <li><strong>检查输入与标签对齐</strong>：确认打乱数据集时 <code>X</code> 与 <code>y</code> 共用同一置换索引。</li>
+        <li><strong>杜绝双重激活与损失</strong>：<code>CrossEntropyLoss</code> / <code>BCEWithLogitsLoss</code> 必须接收原始 logits。</li>
+        <li><strong>十倍跨度扫描学习率</strong>：试 1e-4 到 1e-1；爆 <code>NaN</code> 降十倍，不动升十倍。</li>
+        <li><strong>排查 gradient 清零与广播陷阱</strong>：确保调用 <code>zero_grad()</code>，并警惕 <code>(N,)</code> 与 <code>(N,1)</code> 意外广播成 <code>(N,N)</code>。</li>
+        <li><strong>监控死亡 ReLU 与梯度范数</strong>：若大量神经元输出恒 0 或浅深层梯度差数个量级，检查初始化或加归一化/残差。</li>
+        <li><strong>核对 <code>train()</code> / <code>eval()</code> 切换</strong>：验证/测试期冻结 BN 滑动统计并关闭 Dropout，配合 <code>torch.no_grad()</code>。</li>
+        <li><strong>从最简基线逐步迭代</strong>：先跑通线性/浅层 MLP 基线，再逐项叠加架构改进并对照验证集分数。</li>
+      </ol>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：在全量数据集上反复调整复杂超参来掩盖实现 Bug，而不先花 1 分钟做单批次过拟合测试。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 习题与解答 ==================== -->
+  <section id="exercises">
+    <h2>习题与解答</h2>
+    <div class="exercises"><ol>
+      <li><strong>[第 1 章 · 基础]</strong> 只用 1 个隐藏 ReLU 神经元（2-1-1 网络）能否解决 XOR？说明理由。
+        <details class="sol"><summary>查看解答</summary>
+          <p><strong>不能</strong>。2-1-1 网络输出仅取决于一维线性投影 <var>a</var><sub>1</sub><var>x</var><sub>1</sub>+<var>a</var><sub>2</sub><var>x</var><sub>2</sub>+<var>b</var> 的单调函数，对应阈值边界仍是一条直线，无法分开交叉对角点。</p>
+        </details>
+      </li>
+      <li><strong>[第 2 章 · 计算]</strong> 已知 logits <var>z</var> = [2.0, 1.0, −1.0]，真实类别为第 0 类。求 Softmax 概率 <var>p</var>、交叉熵损失 <var>L</var> 及梯度 ∇<sub><var>z</var></sub><var>L</var>（6 位小数）。
+        <details class="sol"><summary>查看解答</summary>
+          <p>减最大值 2.0 得 [0, −1, −3]，指数之和 1 + 0.367879 + 0.049787 = 1.417666。故 <var>p</var> = <strong>[0.705385, 0.259496, 0.035119]</strong>；<var>L</var> = ln 1.417666 = <strong>0.349012</strong>；∇<sub><var>z</var></sub><var>L</var> = <var>p</var> − [1,0,0] = <strong>[−0.294615, 0.259496, 0.035119]</strong>。</p>
+        </details>
+      </li>
+      <li><strong>[第 2–3 章 · 梯度]</strong> 单个 Sigmoid 神经元错判：<var>z</var>=3.0（<var>ŷ</var>≈0.952574），真值 <var>y</var>=0。比较 BCE 与 MSE=0.5(<var>ŷ</var>−<var>y</var>)<sup>2</sup> 对 <var>z</var> 的梯度大小。
+        <details class="sol"><summary>查看解答</summary>
+          <p>BCE 梯度 <var>ŷ</var>−<var>y</var> = <strong>0.952574</strong>；MSE 梯度 (<var>ŷ</var>−<var>y</var>)<var>ŷ</var>(1−<var>ŷ</var>) = 0.952574×0.952574×0.047426 ≈ <strong>0.043034</strong>（缩小 22 倍，导致高置信错判点收敛极慢）。</p>
+        </details>
+      </li>
+      <li><strong>[第 3 章 · 推导]</strong> 写出隐层为 Tanh（4→3）的单样本反向传播矩阵式：已知 d<var>a</var>, <var>a</var>, <var>x</var>, <var>W</var>，求 d<var>z</var>, d<var>W</var>, d<var>b</var>, d<var>x</var>。
+        <details class="sol"><summary>查看解答</summary>
+          <p>由 tanh'(<var>z</var>)=1−<var>a</var><sup>2</sup> 得 d<var>z</var> = d<var>a</var>⊙(1−<var>a</var>⊙<var>a</var>)；d<var>W</var> = d<var>z</var><var>x</var><sup>ᵀ</sup>；d<var>b</var> = d<var>z</var>；d<var>x</var> = <var>W</var><sup>ᵀ</sup>d<var>z</var>。</p>
+        </details>
+      </li>
+      <li><strong>[第 4 章 · 推导]</strong> 若激活改用 LeakyReLU(<var>z</var>) = max(<var>αz</var>, <var>z</var>)（<var>α</var>&gt;0），推导使前向方差守恒的初始化权重方差 <var>σ</var><sub><var>w</var></sub><sup>2</sup>。
+        <details class="sol"><summary>查看解答</summary>
+          <p>对称分布下 E[<var>x</var><sup>2</sup>] = <span class="frac"><span>1+<var>α</var><sup>2</sup></span><span>2</span></span> Var(<var>z</var>)，令 <var>n</var><sub>in</sub><var>σ</var><sub><var>w</var></sub><sup>2</sup> · <span class="frac"><span>1+<var>α</var><sup>2</sup></span><span>2</span></span> = 1，得 <var>σ</var><sub><var>w</var></sub><sup>2</sup> = <strong>2 / [(1+<var>α</var><sup>2</sup>)<var>n</var><sub>in</sub>]</strong>。</p>
+        </details>
+      </li>
+      <li><strong>[第 5 章 · 计算]</strong> 对向量 <var>x</var> = [2.0, 4.0, 6.0, 8.0] 手算无仿射参数且 <var>ε</var>=0 的 LayerNorm 标准化输出。
+        <details class="sol"><summary>查看解答</summary>
+          <p>均值 <var>μ</var> = 5.0，方差 <var>σ</var><sup>2</sup> = (9+1+1+9)/4 = 5.0（<var>σ</var>=√5 ≈ 2.236068），标准化得 (<var>x</var>−5)/√5 ≈ <strong>[−1.341641, −0.447214, 0.447214, 1.341641]</strong>。</p>
+        </details>
+      </li>
+      <li><strong>[第 6 章 · 诊断]</strong> 模型训练准确率升至 99.8%，验证准确率在第 15 轮达 78% 后跌至 71%。诊断状态并给三条改进建议。
+        <details class="sol"><summary>查看解答</summary>
+          <p>典型<strong>高方差过拟合</strong>。建议：① 第 15 轮 Early Stopping；② 加入数据增强；③ 增大 AdamW 权重衰减或增加 Dropout。</p>
+        </details>
+      </li>
+      <li><strong>[第 7 章 · 计算]</strong> 1×128×128 图像经 Conv(8, 5×5, <var>S</var>=2, <var>P</var>=2) → MaxPool(2×2, <var>S</var>=2) → Conv(16, 3×3, <var>S</var>=1, <var>P</var>=1)，求每层输出尺寸、总参数量与最终感受野。
+        <details class="sol"><summary>查看解答</summary>
+          <p><strong>尺寸</strong>：64×64 → 32×32 → 32×32（16×32×32）。<strong>参数</strong>：8×(1×25+1) + 16×(8×9+1) = 208 + 1168 = <strong>1376</strong>。<strong>感受野</strong>：<var>r</var><sub>1</sub>=5(<var>j</var><sub>1</sub>=2) → <var>r</var><sub>2</sub>=5+1×2=7(<var>j</var><sub>2</sub>=4) → <var>r</var><sub>3</sub>=7+2×4 = <strong>15×15</strong>。</p>
+        </details>
+      </li>
+      <li><strong>[第 8 章 · 计算]</strong> 设 <var>q</var>=[2,2,2,2]（<var>d</var><sub><var>k</var></sub>=4），<var>k</var><sub>1</sub>=[1,1,1,1], <var>k</var><sub>2</sub>=[0,0,0,0]。分别计算不缩放与除以 √<var>d</var><sub><var>k</var></sub> 后的 Softmax 权重。
+        <details class="sol"><summary>查看解答</summary>
+          <p>原始点积 [8, 0]：不缩放时 softmax([8,0]) ≈ <strong>[0.999665, 0.000335]</strong>（接近独热饱和）；除以 √4=2 得 [4, 0]，softmax([4,0]) ≈ <strong>[0.982014, 0.017986]</strong>，有效防止梯度窒息。</p>
+        </details>
+      </li>
+    </ol></div>
+  </section>
+
+  <!-- ==================== 延伸阅读 ==================== -->
+  <section id="reading">
+    <h2>延伸阅读</h2>
+    <ul class="reading-list">
+      <li><a href="https://zh.d2l.ai/" target="_blank" rel="noopener">Aston Zhang 等《动手学深度学习》（中文交互版）</a> · 兼顾原理与代码实现，系统覆盖 MLP、数值稳定性、CNN、ResNet 与注意力机制。</li>
+      <li><a href="https://www.deeplearningbook.org/" target="_blank" rel="noopener">Ian Goodfellow 等《Deep Learning》（花书）</a> · 深度学习奠基教材，第 6–8 章详述前馈网络、正则化与优化理论。</li>
+      <li><a href="https://udlbook.github.io/udlbook/" target="_blank" rel="noopener">Simon J.D. Prince《Understanding Deep Learning》</a> · 图解直观极强，深剖分段线性几何、初始化与 Transformer 机制。</li>
+      <li><a href="https://cs231n.stanford.edu/" target="_blank" rel="noopener">Stanford CS231n: Deep Learning for Computer Vision</a> · 经典实战课程笔记，关于梯度检验与训练调试清单尤具指导价值。</li>
+    </ul>
+  </section>
+
+  <div class="summary-card"><h2>本讲要点</h2><ul>
+    <li>非线性激活打破线性叠代塌缩，使 MLP 能构造分段边界解开 XOR 等非线性问题。</li>
+    <li>Log-Sum-Exp 技巧消除 Softmax 上下溢，交叉熵对 logits 梯度恒为 <var>p</var> − <var>y</var>。</li>
+    <li>反向传播沿计算图逆序传回 VJP，可用有限差分数值梯度做精确到 10<sup>−10</sup> 的单元测试。</li>
+    <li>Xavier（2/(<var>n</var><sub>in</sub>+<var>n</var><sub>out</sub>)）与 Kaiming（2/<var>n</var><sub>in</sub>）分别保持线性/Tanh 与 ReLU 深层方差稳定。</li>
+    <li>BatchNorm 跨样本归一化且推理冻结滑动统计；LayerNorm 跨特征维独立归一化，训推一致。</li>
+    <li>AdamW 解耦权重衰减避免梯度尺度耦合；Inverted Dropout 靠 1/(1−<var>p</var>) 保持期望不变。</li>
+    <li>残差恒等项 <var>I</var> 缓解深层退化；自注意力借 1/√<var>d</var><sub><var>k</var></sub> 防止高维点积方差膨胀。</li>
+    <li>先看数据、核对 ln <var>K</var> 基线、再用 4 样本“过拟合单批次”验证整条训练链路。</li>
+  </ul></div>
+
+  <div class="pager"><a href="/notes/">← 全部讲义</a><a href="/core/#course-dl">在学习路线中查看这门课 →</a></div>
+</main>
+<footer>拾光 · 计算机科学学习资料</footer>
+</body>
+</html>

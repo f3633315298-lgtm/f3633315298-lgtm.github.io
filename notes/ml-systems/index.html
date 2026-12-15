@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="zh-CN" data-sky="article">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>机器学习系统与大模型工程 · 完整讲义 · 拾光</title>
+<meta name="description" content="从计算图与微型自动微分引擎、Roofline 算术强度、FlashAttention 在线 Softmax、混精度与 INT8 量化，到 7B 训练显存账本、KV Cache 精算与 3D 并行通信建模，建立大模型系统工程直觉。">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/notes/notes.css">
+<link rel="stylesheet" href="/assets/celestial.css">
+</head>
+<body>
+<header><nav><a href="/">拾光</a><a href="/path/">登神之路</a><a href="/notes/">完整讲义</a><a href="/roadmap/">四年学习地图</a><a href="/core/sequence/">课程指南</a></nav></header>
+<main class="notes">
+  <p class="crumb">拾光讲义 · 人工智能与系统工程</p>
+  <h1>机器学习系统与大模型工程</h1>
+  <p class="lead">深度学习论文用一行公式写完注意力机制与梯度下降，但真实集群上决定训练能否跑通、推理能否每秒吐出百个 token 的，往往不是数学收敛性，而是显存带宽、片上缓存、数值溢出与跨卡通信。</p>
+  <p class="meta"><span><b>先修</b>　线性代数、计算机系统底层原理、Python / NumPy</span><span><b>建议用时</b>　40–55 小时（含手算账本与代码实验）</span><span><b>学完你能</b>　手写自动微分、判定算子瓶颈、精算训练与推理显存、设计分布式并行方案</span></p>
+
+  <nav class="toc" aria-label="本讲义目录"><h2>目录</h2><ol>
+    <li><a href="#s1">算法之外的三堵墙：算力墙、内存墙与通信墙</a></li>
+    <li><a href="#s2">计算图与微型自动微分引擎</a></li>
+    <li><a href="#s3">Roofline 模型与算术强度</a></li>
+    <li><a href="#s4">算子融合与 IO 感知注意力</a></li>
+    <li><a href="#s5">数值精度、混合精度与量化原理</a></li>
+    <li><a href="#s6">大模型训练显存精算账本</a></li>
+    <li><a href="#s7">推理服务与 KV Cache 精算</a></li>
+    <li><a href="#s8">分布式训练并行策略</a></li>
+    <li><a href="#exercises">习题与解答</a></li>
+    <li><a href="#reading">延伸阅读</a></li>
+  </ol></nav>
+
+  <section id="s1">
+    <h2>算法之外的三堵墙：算力墙、内存墙与通信墙</h2>
+    <p><strong>直觉</strong>：2012 年以来，前沿深度学习模型的训练算力需求大约每半年翻一番，远超摩尔定律与单卡晶体管密度增长。把一个模型从几百万参数推向百亿、千亿参数时，工程师真正撞上的不是“梯度公式推不出来”，而是硬件物理定律筑起的三堵墙：芯片能做多少次乘加（算力）、数据能不能及时喂进计算单元（内存）、多张卡之间交换梯度与激活有多慢（通信）。</p>
+
+    <div class="box def"><p><strong>机器学习系统的三类硬瓶颈</strong>：设单次训练步总计算量为 <var>C</var>（FLOPs），片外主存（HBM）访存量为 <var>M</var><sub>mem</sub>（Bytes），跨卡通信量为 <var>M</var><sub>comm</sub>（Bytes）；硬件提供峰值算力 <var>P</var><sub>peak</sub>（FLOP/s）、显存带宽 <var>B</var><sub>HBM</sub>（B/s）与互联带宽 <var>B</var><sub>net</sub>（B/s）。单步耗时下界满足：</p></div>
+
+    <div class="math"><var>T</var><sub>step</sub> ≥ max( <span class="frac"><span><var>C</var></span><span><var>P</var><sub>peak</sub></span></span> , <span class="frac"><span><var>M</var><sub>mem</sub></span><span><var>B</var><sub>HBM</sub></span></span> , <span class="frac"><span><var>M</var><sub>comm</sub></span><span><var>B</var><sub>net</sub></span></span> )</div>
+
+    <h3>硬件演进的剪刀差</h3>
+    <p>过去十年，AI 加速器通过脉动阵列与张量核心（Tensor Core）把低精度矩阵乘的峰值算力推高了两个数量级，但显存引脚数量与光互连带宽受封装、功耗与物理信号完整性限制，增长慢得多。以 NVIDIA 数据中心 GPU 为例，算力与带宽之间已经拉开巨大剪刀差：</p>
+    <table>
+      <thead><tr><th>硬件平台</th><th>FP16 Tensor Core 算力</th><th>HBM 显存容量 / 带宽</th><th>机内卡间 NVLink（单向/双向）</th><th>算力-带宽比（FLOP/Byte）</th></tr></thead>
+      <tbody>
+        <tr><td>NVIDIA V100 SXM2 (2017)</td><td>125 TFLOPS</td><td>32 GB / 0.90 TB/s</td><td>300 GB/s 双向</td><td>138.9</td></tr>
+        <tr><td>NVIDIA A100 SXM (2020)</td><td>312 TFLOPS</td><td>80 GB / 2.00 TB/s</td><td>600 GB/s 双向</td><td>156.0</td></tr>
+        <tr><td>NVIDIA H100 SXM (2022)</td><td>989 TFLOPS</td><td>80 GB / 3.35 TB/s</td><td>900 GB/s 双向</td><td>295.2</td></tr>
+      </tbody>
+    </table>
+
+    <h3>三堵墙的工程含义</h3>
+    <ul>
+      <li><strong>算力墙（Compute Wall）</strong>：即使所有数据已经停在片上高速缓冲（SRAM / 寄存器），稠密矩阵乘仍受限于乘加阵列规模。Transformer 中单个前向+反向的稠密计算量约为 <var>C</var> ≈ 6 · <var>Ψ</var> · <var>D</var>（<var>Ψ</var> 为参数量，<var>D</var> 为训练 token 数）。</li>
+      <li><strong>内存墙（Memory Wall）</strong>：包含“容量墙”与“带宽墙”两重含义。容量上，单卡 80 GB 甚至装不下一个 70B 参数模型的权重；带宽上，在 H100 上每传输 1 字节的等待时间里，张量核心原本可以完成近 300 次浮点运算——逐元素操作（LayerNorm、激活函数、残差相加）几乎全在等显存搬运。</li>
+      <li><strong>通信墙（Communication Wall）</strong>：单卡装不下或算太慢就必须多卡并行，但机内 NVLink（数百 GB/s）与跨机以太网/InfiniBand（25–400 Gbps，即 3–50 GB/s）比 HBM（3.35 TB/s）又慢一到两个数量级。</li>
+    </ul>
+
+    <div class="box thm"><p><strong>大模型计算量经验律（6ΨD 法则）</strong>：对以矩阵乘为主的 Decoder-only Transformer，每个 token 在前向传播中每个参数参与 1 次乘加（2 FLOPs），反向传播需要计算输入激活梯度（2 FLOPs）与参数梯度（2 FLOPs），故常规训练每 token 总计算量约为 6<var>Ψ</var> FLOPs（若开启激活重计算则为 8<var>Ψ</var>）。</p></div>
+
+    <div class="box ex"><p><strong>例</strong>　在 1024 张 NVIDIA H100（每卡 FP16 峰值 989 TFLOPS，假设集群有效算力利用率 MFU = 45%）上训练一个 <var>Ψ</var> = 7×10<sup>9</sup>（7B）模型，共训练 <var>D</var> = 1.4×10<sup>12</sup>（1.4T）tokens，估算总算力需求与训练天数。</p>
+    <p>解：总计算量 <var>C</var> = 6 × (7×10<sup>9</sup>) × (1.4×10<sup>12</sup>) = 5.88×10<sup>22</sup> FLOPs。单卡有效算力为 989×10<sup>12</sup> × 0.45 = 4.4505×10<sup>14</sup> FLOP/s，1024 卡总有效算力为 1024 × 4.4505×10<sup>14</sup> ≈ 4.557×10<sup>17</sup> FLOP/s。所需时间为 5.88×10<sup>22</sup> / 4.557×10<sup>17</sup> ≈ 1.290×10<sup>5</sup> 秒 ≈ 35.8 小时（约 1.5 天）。</p></div>
+
+    <div class="box warn"><p><strong>常见误区：只看 FLOPs 估算运行时间</strong>。许多论文声称“新模块减少了 40% FLOPs，所以加速 1.6×”。事实上，若新模块引入了大量不连续访存、小核函数启动或跨卡同步，在内存墙或通信墙下它的实际耗时反而可能翻倍。</p></div>
+  </section>
+
+  <section id="s2">
+    <h2>计算图与微型自动微分引擎</h2>
+    <p><strong>直觉</strong>：PyTorch 或 JAX 之所以能对任意动态拼装的神经网络一键调用 <code>loss.backward()</code>，既不是符号微分的公式展开（表达式会随层数指数膨胀），也不是数值微分的有限差分（每个参数重跑一遍前向，代价不可承受），而是把计算过程记录成一张<strong>有向无环图（DAG）</strong>，再用链式法则从标量损失节点逆序播撒伴随梯度。</p>
+
+    <div class="box def"><p><strong>计算图与反向模式自动微分（Reverse-Mode AD）</strong>：设前向计算由节点序列 <var>v</var><sub>1</sub>, <var>v</var><sub>2</sub>, …, <var>v</var><sub><var>n</var></sub> 构成，每个节点 <var>v</var><sub><var>i</var></sub> = <var>f</var><sub><var>i</var></sub>(pa(<var>v</var><sub><var>i</var></sub>)) 依赖其前驱节点，最终输出标量 <var>L</var> = <var>v</var><sub><var>n</var></sub>。定义伴随梯度（adjoint）为 <span class="v">v̄</span><sub><var>i</var></sub> = ∂<var>L</var>/∂<var>v</var><sub><var>i</var></sub>，则反向传播按拓扑逆序累加所有后继节点的贡献：</p></div>
+
+    <div class="math"><span class="v">v̄</span><sub><var>n</var></sub> = 1 &nbsp;&nbsp;&nbsp;&nbsp; <span class="v">v̄</span><sub><var>i</var></sub> = ∑<sub><var>j</var> ∈ ch(<var>v</var><sub><var>i</var></sub>)</sub> ( <span class="v">v̄</span><sub><var>j</var></sub> · <span class="frac"><span>∂<var>v</var><sub><var>j</var></sub></span><span>∂<var>v</var><sub><var>i</var></sub></span></span> )</div>
+
+    <h3>拓扑排序与广播梯度归约</h3>
+    <p>实现工业级张量自动微分有两个容易写错的细节：第一，<strong>拓扑排序（Topological Sort）</strong>必须保证只有当节点 <var>v</var><sub><var>i</var></sub> 的所有后继节点 ch(<var>v</var><sub><var>i</var></sub>) 都完成梯度累加后，才执行 <var>v</var><sub><var>i</var></sub> 自身的局部反向函数，否则多分支汇聚（如残差连接）会漏算梯度；第二，<strong>广播梯度归约（Unbroadcast）</strong>。</p>
+    <p>在 NumPy 与 PyTorch 中，形如 <code>(B, H) + (1, H)</code> 的偏置加法会沿第 0 维自动复制 <var>B</var> 份。广播在前向等价于先复制（expand）再逐元素相加；复制操作的伴随算子恰好是<strong>沿被广播维度求和（sum）</strong>。若前向张量原始形状为 <var>S</var>，反向传回来的梯度形状为 <var>G</var>（满足广播对齐规则）：</p>
+    <ol>
+      <li>当 <var>G</var> 的维度数高于 <var>S</var> 时，先不断沿第 0 轴求和直到维度数相等；</li>
+      <li>对齐后，对所有在 <var>S</var> 中长度为 1、而在 <var>G</var> 中长度大于 1 的轴，沿该轴求合并保留 <code>keepdims=True</code>。</li>
+    </ol>
+
+    <div class="box ex"><p><strong>例</strong>　设矩阵乘 <var>Z</var> = <var>X</var> @ <var>W</var> + <var>b</var>，其中 <var>X</var> ∈ ℝ<sup>4×3</sup>，<var>W</var> ∈ ℝ<sup>3×5</sup>，<var>b</var> ∈ ℝ<sup>1×5</sup>，已知上游梯度 <span class="v">Z̄</span> ∈ ℝ<sup>4×5</sup> 全为 1。求 <span class="v">X̄</span>、<span class="v">W̄</span> 与 <span class="v">b̄</span>。</p>
+    <p>解：矩阵乘局部伴随规则为 <span class="v">X̄</span> = <span class="v">Z̄</span> @ <var>W</var><sup>T</sup>（形状 4×3）、<span class="v">W̄</span> = <var>X</var><sup>T</sup> @ <span class="v">Z̄</span>（形状 3×5）。对于偏置 <var>b</var>，未归约梯度形状为 4×5，沿第 0 轴求和并保持维度，得 <span class="v">b̄</span> = ∑<sub><var>r</var>=0</sub><sup>3</sup> <span class="v">Z̄</span>[<var>r</var>, :] = [4, 4, 4, 4, 4]，形状恰好回到 1×5。</p></div>
+
+    <h3>完整可运行微型 NumPy 自动微分引擎（72 行）</h3>
+    <p>下面这段纯 NumPy 完整脚本构造了一个两层 ReLU 感知机（含广播偏置与平方和损失），并用中心有限差分逐元素验证梯度（实测最大误差 <code>6.660e-09</code>）：</p>
+    <pre><code class="language-python">import numpy as np
+
+def unbroadcast(grad, shape):
+    while grad.ndim > len(shape): grad = grad.sum(axis=0)
+    for i, dim in enumerate(shape):
+        if dim == 1 and grad.shape[i] != 1: grad = grad.sum(axis=i, keepdims=True)
+    return grad
+
+class Tensor:
+    def __init__(self, data, _prev=(), _op=""):
+        self.data = np.asarray(data, dtype=np.float64)
+        self.grad = np.zeros_like(self.data)
+        self._prev, self._backward = set(_prev), (lambda: None)
+    def __add__(self, other):
+        other = other if isinstance(other, Tensor) else Tensor(other)
+        out = Tensor(self.data + other.data, (self, other), "+")
+        def _backward():
+            self.grad += unbroadcast(out.grad, self.data.shape)
+            other.grad += unbroadcast(out.grad, other.data.shape)
+        out._backward = _backward; return out
+    def __mul__(self, other):
+        other = other if isinstance(other, Tensor) else Tensor(other)
+        out = Tensor(self.data * other.data, (self, other), "*")
+        def _backward():
+            self.grad += unbroadcast(other.data * out.grad, self.data.shape)
+            other.grad += unbroadcast(self.data * out.grad, other.data.shape)
+        out._backward = _backward; return out
+    def __sub__(self, other): return self + (other * -1.0)
+    def __matmul__(self, other):
+        other = other if isinstance(other, Tensor) else Tensor(other)
+        out = Tensor(self.data @ other.data, (self, other), "@")
+        def _backward():
+            self.grad += out.grad @ other.data.T
+            other.grad += self.data.T @ out.grad
+        out._backward = _backward; return out
+    def relu(self):
+        out = Tensor(np.maximum(0.0, self.data), (self,), "relu")
+        def _backward(): self.grad += (self.data > 0) * out.grad
+        out._backward = _backward; return out
+    def sum(self):
+        out = Tensor(self.data.sum(), (self,), "sum")
+        def _backward(): self.grad += np.ones_like(self.data) * out.grad
+        out._backward = _backward; return out
+    def backward(self):
+        topo, visited = [], set()
+        def build(v):
+            if v not in visited:
+                visited.add(v)
+                for c in v._prev: build(c)
+                topo.append(v)
+        build(self); self.grad = np.ones_like(self.data)
+        for v in reversed(topo): v._backward()
+
+rng = np.random.default_rng(42)
+X, W1, b1 = rng.normal(size=(4,3)), rng.normal(size=(3,5)), rng.normal(size=(1,5))
+W2, b2, T = rng.normal(size=(5,2)), rng.normal(size=(1,2)), rng.normal(size=(4,2))
+def loss_fn(xs):
+    tX, tW1, tb1, tW2, tb2 = [Tensor(a) for a in xs]
+    pred = (tX @ tW1 + tb1).relu() @ tW2 + tb2
+    return ((pred - Tensor(T)) * (pred - Tensor(T))).sum(), [tX, tW1, tb1, tW2, tb2]
+
+loss, params = loss_fn([X, W1, b1, W2, b2]); loss.backward()
+eps, max_err = 1e-6, 0.0
+for arr, p in zip([X, W1, b1, W2, b2], params):
+    for idx in np.ndindex(arr.shape):
+        orig = arr[idx]
+        arr[idx] = orig + eps; lp, _ = loss_fn([X, W1, b1, W2, b2])
+        arr[idx] = orig - eps; lm, _ = loss_fn([X, W1, b1, W2, b2])
+        arr[idx] = orig
+        max_err = max(max_err, abs(p.grad[idx] - (lp.data - lm.data) / (2 * eps)))
+print(f"Max grad diff vs finite-diff: {max_err:.3e}")
+assert max_err < 1e-7</code></pre>
+
+    <div class="box warn"><p><strong>常见误区：就地修改与梯度不清零</strong>。其一，若在前向对仍被 <code>_backward</code> 引用的张量做就地覆盖（如 <code>x += 1</code>），ReLU 或乘法保存的 <code>self.data</code> 将变成修改后的值，导致反向算错；其二，引擎使用 <code>+=</code> 累加梯度以正确处理分支汇聚，因此多轮迭代之间必须显式将参数梯度清零。</p></div>
+  </section>
+
+  <section id="s3">
+    <h2>Roofline 模型与算术强度</h2>
+    <p><strong>直觉</strong>：面对一个跑得慢的算子，优化的盲区在于“盲目并行”——如果厨师切菜速度早已过剩，限制出菜速度的是传递食材的传送带，再多招十个厨师也毫无帮助。Roofline 模型用一根简单的折线，把“该压榨算力”还是“该节省访存”一眼区分开。</p>
+
+    <div class="box def"><p><strong>算术强度（Arithmetic Intensity, AI）与 Roofline 上界</strong>：对任意计算核函数，定义其算术强度为执行的总浮点运算次数与从片外显存（HBM）读写总字节数之比，单位为 FLOP/Byte。硬件平台受峰值算力 <var>P</var><sub>peak</sub> 与显存带宽 <var>B</var><sub>HBM</sub> 约束，其能达到的最高实测性能 <var>P</var><sub>att</sub> 为：</p></div>
+
+    <div class="math">AI = <span class="frac"><span>FLOPs</span><span>Bytes<sub>HBM</sub></span></span> &nbsp;&nbsp;&nbsp;&nbsp; <var>P</var><sub>att</sub> ≤ min( <var>P</var><sub>peak</sub> , AI · <var>B</var><sub>HBM</sub> )</div>
+
+    <p>两条直线的交点称为硬件的<strong>脊点（Ridge Point）</strong>，即 <var>I</var><sub>ridge</sub> = <var>P</var><sub>peak</sub> / <var>B</var><sub>HBM</sub>。当算子 AI &lt; <var>I</var><sub>ridge</sub> 时处于斜坡区，性能随带宽线性受限，称为<strong>访存受限（Memory-Bound）</strong>；当 AI ≥ <var>I</var><sub>ridge</sub> 时进入水平平台区，称为<strong>计算受限（Compute-Bound）</strong>。在 NVIDIA H100 SXM（FP16 989 TFLOPS / 3.35 TB/s）上，脊点高达 <strong>295.2 FLOPs/Byte</strong>；在 A100 SXM 上为 <strong>156.0 FLOPs/Byte</strong>。</p>
+
+    <h3>三类基础算子的算术强度手算</h3>
+    <p>设所有张量均以 FP16（每元素 2 Bytes）存储：</p>
+    <ul>
+      <li><strong>向量加法 <var>z</var> = <var>x</var> + <var>y</var>（长度 <var>N</var>）</strong>：每个元素做 1 次浮点加，但必须从 HBM 读入 <var>x</var>、<var>y</var> 并写回 <var>z</var>（共 3 × 2 = 6 Bytes）。因此 AI = 1/6 ≈ <strong>0.167 FLOPs/Byte</strong>，极度访存受限。</li>
+      <li><strong>矩阵-向量乘 GEMV <var>y</var> = <var>W</var> <var>x</var>（<var>W</var> ∈ ℝ<sup><var>M</var>×<var>K</var></sup>）</strong>：共需 2<var>M</var><var>K</var> 次浮点运算；理想访存量为 2(<var>M</var><var>K</var> + <var>K</var> + <var>M</var>) Bytes。当 <var>M</var> = <var>K</var> = 4096 时，AI ≈ 4096 / 4098 ≈ <strong>0.9995 FLOPs/Byte</strong>——权重矩阵每个数只用一次就被扔掉。</li>
+      <li><strong>矩阵-矩阵乘 GEMM <var>C</var> = <var>A</var> @ <var>B</var>（<var>M</var>×<var>K</var> 乘 <var>K</var>×<var>N</var>）</strong>：共需 2<var>M</var><var>K</var><var>N</var> 次运算。若矩阵能理想复用，总通信量下界为 2(<var>M</var><var>K</var> + <var>K</var><var>N</var> + <var>M</var><var>N</var>) Bytes。若没有片上分块（Tiling），每个输出点重新读 <var>K</var> 次 <var>A</var> 行与 <var>B</var> 列，AI 会退化到 ~0.5；而一旦在片上 SRAM 中划出 <var>B</var><sub><var>m</var></sub> × <var>B</var><sub><var>n</var></sub> 的输出分块并沿 <var>K</var> 累加，每块加载 2(<var>B</var><sub><var>m</var></sub><var>K</var> + <var>K</var><var>B</var><sub><var>n</var></sub>) 字节完成 2<var>B</var><sub><var>m</var></sub><var>B</var><sub><var>n</var></sub><var>K</var> 次计算，分块算术强度跃升为：</li>
+    </ul>
+
+    <div class="math">AI<sub>tile</sub> ≈ <span class="frac"><span>2 <var>B</var><sub><var>m</var></sub> <var>B</var><sub><var>n</var></sub> <var>K</var></span><span>2 <var>K</var> (<var>B</var><sub><var>m</var></sub> + <var>B</var><sub><var>n</var></sub>)</span></span> = <span class="frac"><span><var>B</var><sub><var>m</var></sub> <var>B</var><sub><var>n</var></sub></span><span><var>B</var><sub><var>m</var></sub> + <var>B</var><sub><var>n</var></sub></span></span></div>
+
+    <p>取常见寄存器/共享内存分块 <var>B</var><sub><var>m</var></sub> = 128, <var>B</var><sub><var>n</var></sub> = 256，单块 AI<sub>tile</sub> 即达 <strong>85.3 FLOPs/Byte</strong>；再配合 L2 缓存重用（Threadblock Swizzling），整体 4096×4096×4096 GEMM 的全局算术强度可达 4096/3 ≈ <strong>1365.3 FLOPs/Byte</strong>，牢牢站上 H100 的计算受限平台区。</p>
+
+    <h3>为何 Prefill 计算受限而 Decode 显存带宽受限？</h3>
+    <p>大模型自回归推理天然分为两个截然不同的阶段，它们在 Roofline 图上的位置刚好处于脊点两侧：</p>
+    <table>
+      <thead><tr><th>推理阶段</th><th>一次前向处理的 Token 数 <var>M</var></th><th>线性层运算形态（K=4096, N=11008）</th><th>FP16 算术强度</th><th>相对 H100 脊点 (295.2)</th><th>性能瓶颈</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Prefill（首字提示词填充）</strong></td><td>整段提示词并行，如 <var>M</var> = 2048</td><td>大矩阵乘（2048×4096 @ 4096×11008）</td><td>1214.7 FLOP/B</td><td>远大于脊点</td><td>计算受限（决定 TTFT）</td></tr>
+        <tr><td><strong>Decode（逐 Token 生成）</strong></td><td>每步仅新生成 1 个词（batch=1 时 <var>M</var> = 1）</td><td>退化为 GEMV（1×4096 @ 4096×11008）</td><td>0.9997 FLOP/B</td><td>远低于脊点</td><td>显存带宽受限（决定 TPOT）</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box ex"><p><strong>例</strong>　在 H100（FP16 989 TFLOPS，HBM 3.35 TB/s）上运行 batch=1 的 7B 模型线性层（<var>K</var>=4096, <var>N</var>=11008），计算 Decode（<var>M</var>=1）下的算力上限与单次投影耗时，并对比 batch=64。</p>
+    <p>解：算术强度 AI = 2×1×4096×11008 / [2×(4096 + 4096×11008 + 11008)] ≈ 0.9997 FLOP/B。由 Roofline 上界，实测性能上限 <var>P</var><sub>att</sub> = AI × <var>B</var><sub>HBM</sub> ≈ <strong>3.349 TFLOPS</strong>（仅为峰值 989 TFLOPS 的 <strong>0.34%</strong>），访存耗时约 90.2 MB / 3.35 TB/s ≈ <strong>26.93 μs</strong>。若将 64 个并发请求拼批（<var>M</var>=64），AI 立即升至 <strong>62.66 FLOP/B</strong>，吞吐放大约 63 倍而单步耗时几乎不变。</p></div>
+
+    <div class="box warn"><p><strong>常见误区：用张量核心利用率评判 Decode 性能</strong>。在 Decode 阶段看到 GPU 的 SM 利用率或计算核心占用率极低，并不代表代码写错了或需要“开更多线程”；只要 batch 太小，芯片 99% 的时间都花在把 14 GB 权重从 HBM 搬进核内，衡量 Decode 优化成效的正确指标是<strong>显存带宽利用率（Memory Bandwidth Utilization）</strong>，而非 MFU。</p></div>
+  </section>
+
+  <section id="s4">
+    <h2>算子融合与 IO 感知注意力</h2>
+    <p><strong>直觉</strong>：GPU 拥有极小极快的片上 SRAM（数十 MB，约 19+ TB/s）和较大但较慢的片外 HBM（80 GB，约 2–3.35 TB/s）。若把两步算子拆开执行，中间结果必须写回 HBM 再读出；<strong>算子融合（Kernel Fusion）</strong>把连续步骤锁在 SRAM 内完成，避免中间张量落地 HBM。</p>
+
+    <div class="box def"><p><strong>IO 感知算法与算子融合</strong>：若计算序列 <var>y</var> = <var>g</var>(<var>f</var>(<var>x</var>)) 的中间张量 <var>t</var> = <var>f</var>(<var>x</var>) 远小于或可分块放进片上 SRAM，将 <var>f</var> 与 <var>g</var> 融合为单一核函数可完全省去 <var>t</var> 的一次 HBM 写与一次 HBM 读，并消除一次 Kernel 启动开销。对标准注意力 Softmax(<var>Q</var><var>K</var><sup>T</sup> / √<var>d</var>)<var>V</var> 而言，未融合实现必须把规模为 <var>O</var>(<var>N</var><sup>2</sup>) 的注意力矩阵 <var>S</var> 与 <var>P</var> 写入 HBM，成为长序列下的核心瓶颈。</p></div>
+
+    <h3>在线 Softmax（Online Softmax）递推与分块合并</h3>
+    <p>传统 Softmax 需要三遍扫描（求全局最大值 <var>m</var>、求指数和 <var>l</var>、归一化写回），这似乎意味着必须等整行 <var>S</var>[<var>i</var>, :] 算完才能乘以 <var>V</var>。FlashAttention 的关键数学洞察在于：<strong>统计量 (<var>m</var>, <var>l</var>) 满足可结合的在线更新律</strong>，允许我们按列分块读取 <var>K</var><sub><var>j</var></sub>, <var>V</var><sub><var>j</var></sub>，在 SRAM 中边算边修正历史累加结果。</p>
+
+    <p>设某一行注意力分数被切分为前序累计块与当前新块，前序块统计量为 (<var>m</var><sub>old</sub>, <var>l</var><sub>old</sub>, <var>o</var><sub>old</sub>)（其中 <var>o</var><sub>old</sub> 为未除以 <var>l</var><sub>old</sub> 的分子加权和），当前块分数为 <var>S</var><sub>blk</sub>、对应值矩阵块为 <var>V</var><sub>blk</sub>，则精确递推公式为：</p>
+    <div class="math"><var>m</var><sub>new</sub> = max(<var>m</var><sub>old</sub>, max(<var>S</var><sub>blk</sub>)) &nbsp;&nbsp;&nbsp;&nbsp; <var>α</var> = exp(<var>m</var><sub>old</sub> − <var>m</var><sub>new</sub>)</div>
+    <div class="math"><var>l</var><sub>new</sub> = <var>α</var> · <var>l</var><sub>old</sub> + ∑ exp(<var>S</var><sub>blk</sub> − <var>m</var><sub>new</sub>) &nbsp;&nbsp;&nbsp;&nbsp; <var>o</var><sub>new</sub> = <var>α</var> · <var>o</var><sub>old</sub> + exp(<var>S</var><sub>blk</sub> − <var>m</var><sub>new</sub>) <var>V</var><sub>blk</sub></div>
+    <p>遍历完所有 <var>K</var>, <var>V</var> 分块后，只需执行一次最终归一化 <var>O</var> = <var>o</var><sub>final</sub> / <var>l</var><sub>final</sub>。由于每个元素始终乘以“当前最新最大值基准”下的重缩放因子 <var>α</var>，结果在数学上与全局一次性 Softmax <strong>完全等价</strong>（无近似误差），且全程 HBM 占用与读写从 <var>O</var>(<var>N</var><sup>2</sup>) 降为 <var>O</var>(<var>N</var>)。</p>
+
+    <div class="box ex"><p><strong>例</strong>　手算验证两块合并：设某行注意力得分向量 <var>x</var> = [1, 3, 2, 4] 均分为两块 <var>B</var><sub>1</sub> = [1, 3] 和 <var>B</var><sub>2</sub> = [2, 4]，对应一维值向量 <var>V</var><sub>1</sub> = [10, 20]、<var>V</var><sub>2</sub> = [30, 40]。计算分块合并后的输出 <var>o</var><sub>new</sub> / <var>l</var><sub>new</sub>，并与全局标准 Softmax 对比。</p>
+    <p>解：第 1 块：<var>m</var><sub>1</sub> = 3，<var>l</var><sub>1</sub> = <var>e</var><sup>1−3</sup> + <var>e</var><sup>3−3</sup> = <var>e</var><sup>−2</sup> + 1 ≈ 1.135335，<var>o</var><sub>1</sub> = 10<var>e</var><sup>−2</sup> + 20 ≈ 21.353353。<br>
+    第 2 块局部：<var>m</var><sub>2</sub> = 4，<var>l</var><sub>2</sub> = <var>e</var><sup>2−4</sup> + <var>e</var><sup>4−4</sup> ≈ 1.135335，<var>o</var><sub>2</sub> = 30<var>e</var><sup>−2</sup> + 40 ≈ 44.060058。<br>
+    两块合并：<var>m</var><sub>new</sub> = max(3, 4) = 4，重缩放系数 <var>α</var> = <var>e</var><sup>3−4</sup> = <var>e</var><sup>−1</sup> ≈ 0.367879。<br>
+    <var>l</var><sub>new</sub> = 1.135335 × <var>e</var><sup>−1</sup> + 1.135335 = 0.417667 + 1.135335 = <strong>1.553002</strong>。<br>
+    <var>o</var><sub>new</sub> = 21.353353 × <var>e</var><sup>−1</sup> + 44.060058 = 7.855459 + 44.060058 = <strong>51.915517</strong>。<br>
+    最终输出 <var>O</var> = 51.915517 / 1.553002 = <strong>33.429142</strong>。直接全局计算标准 Softmax 基准：[e<sup>−3</sup>, e<sup>−1</sup>, e<sup>−2</sup>, 1] / 1.553002 与 [10, 20, 30, 40] 点积同样得 33.429142，二者差值为 <code>0.000e+00</code>。</p></div>
+
+    <h3>NumPy 分块 FlashAttention 与标准实现精度验证</h3>
+    <p>以下代码模拟将 <var>Q</var>（行块 <var>B</var><sub><var>r</var></sub>=16）与 <var>K</var>, <var>V</var>（列块 <var>B</var><sub><var>c</var></sub>=16）分块载入片上缓冲计算，实测与全局标准实现最大误差仅为 <code>8.327e-16</code>（远小于 <code>1e-12</code>）：</p>
+    <pre><code class="language-python">import numpy as np
+
+def flash_attention(Q, K, V, Br=16, Bc=16):
+    N, d = Q.shape
+    scale = 1.0 / np.sqrt(d)
+    O = np.zeros((N, V.shape[1]), dtype=np.float64)
+    for i in range(0, N, Br):
+        Qi = Q[i:i+Br]
+        mi = np.full((Qi.shape[0], 1), -np.inf)
+        li = np.zeros((Qi.shape[0], 1))
+        acc = np.zeros((Qi.shape[0], V.shape[1]))
+        for j in range(0, N, Bc):
+            Sij = (Qi @ K[j:j+Bc].T) * scale
+            m_new = np.maximum(mi, np.max(Sij, axis=1, keepdims=True))
+            alpha = np.exp(mi - m_new)
+            Pij = np.exp(Sij - m_new)
+            li = alpha * li + np.sum(Pij, axis=1, keepdims=True)
+            acc = alpha * acc + Pij @ V[j:j+Bc]
+            mi = m_new
+        O[i:i+Br] = acc / li
+    return O
+
+rng = np.random.default_rng(7)
+Q, K, V = rng.normal(size=(64, 32)), rng.normal(size=(64, 32)), rng.normal(size=(64, 32))
+S = (Q @ K.T) / np.sqrt(32)
+P = np.exp(S - np.max(S, axis=1, keepdims=True))
+O_ref = (P / np.sum(P, axis=1, keepdims=True)) @ V
+O_fa = flash_attention(Q, K, V, Br=16, Bc=16)
+err = np.max(np.abs(O_fa - O_ref))
+print(f"FlashAttention max error: {err:.3e}")
+assert err < 1e-12</code></pre>
+
+    <div class="box warn"><p><strong>常见误区：误以为 FlashAttention 减少了 FLOPs</strong>。FlashAttention 在反向时用保存的 LSE 重算 <var>Q</var><var>K</var><sup>T</sup> 与 Softmax，实际上略微<strong>增加了 FLOPs</strong>；它长上下文提速 2–4× 的根因在于消除 <var>O</var>(<var>N</var><sup>2</sup>) 的 HBM 读写。</p></div>
+  </section>
+
+  <section id="s5">
+    <h2>数值精度、混合精度与量化原理</h2>
+    <p><strong>直觉</strong>：FP32 精度远超多数权重与激活的实际需求。压缩位宽（FP16/BF16/INT8）能把显存减半乃至减至 1/4 并释放张量核心高算力，但必须解决动态范围缩小引发的<strong>溢出</strong>与舍入变粗引入的<strong>量化误差</strong>。</p>
+
+    <div class="box def"><p><strong>IEEE 754 关键低精度格式对比</strong>：设指数位宽 <var>e</var>、尾数位宽 <var>m</var>，数值区间与精度由 (<var>e</var>, <var>m</var>) 共同决定：</p></div>
+    <table>
+      <thead><tr><th>格式</th><th>符号/指数/尾数</th><th>最大正数</th><th>最小正规数</th><th>机器精度 ε = 2<sup>−m</sup></th><th>核心特点</th></tr></thead>
+      <tbody>
+        <tr><td>FP32</td><td>1 / 8 / 23</td><td>3.40×10<sup>38</sup></td><td>1.18×10<sup>−38</sup></td><td>1.19×10<sup>−7</sup></td><td>大动态范围+高精度，优化器状态首选</td></tr>
+        <tr><td>FP16</td><td>1 / 5 / 10</td><td>65504</td><td>6.10×10<sup>−5</sup></td><td>9.77×10<sup>−4</sup></td><td>范围极窄，梯度易下溢为 0，需 Loss Scaling</td></tr>
+        <tr><td>BF16</td><td>1 / 8 / 7</td><td>3.39×10<sup>38</sup></td><td>1.18×10<sup>−38</sup></td><td>7.81×10<sup>−3</sup></td><td>继承 FP32 8 位指数范围，无需 Loss Scaling</td></tr>
+      </tbody>
+    </table>
+
+    <h3>FP16 梯度下溢与 Loss Scaling 机制</h3>
+    <p>训练中大量反向梯度的绝对值落在 10<sup>−7</sup> ~ 10<sup>−5</sup> 之间。由于 FP16 的最小正规数是 6.10×10<sup>−5</sup>（次正规数下限也仅为 2<sup>−24</sup> ≈ 5.96×10<sup>−8</sup>），未经处理的 FP16 梯度会直接归零（下溢），导致模型停止学习。解决方案是 <strong>损失缩放（Loss Scaling）</strong>：</p>
+    <ol>
+      <li>前向计算出标量损失 <var>L</var> 后，先乘以一个较大的缩放因子 <var>S</var>（如 4096 或动态调整的 2<sup><var>k</var></sup>），再调用反向传播，由链式法则所有梯度均等比例放大为 <var>S</var> · <var>g</var>，安全落入 FP16 正规表示区；</li>
+      <li>在优化器更新权重前，先把梯度转回 FP32 并除以 <var>S</var> 恢复真实梯度 <var>g</var>；</li>
+      <li><strong>动态缩放（Dynamic Loss Scaling）</strong>：若某步检测到梯度出现 <code>Inf</code>/<code>NaN</code>（上溢），则跳过该步参数更新并将 <var>S</var> 减半；若连续 <var>N</var> 步无溢出，则尝试将 <var>S</var> 翻倍。</li>
+    </ol>
+
+    <h3>对称与非对称 INT8 线性量化</h3>
+    <p>推理部署常进一步将权重或激活映射为 8 位整数（INT8）。线性仿射量化的核心是用浮点缩放因子 <var>s</var> 与整数零点 <var>z</var> 建立实数域到离散整数桶的映射：</p>
+    <div class="math">对称 INT8：<var>s</var> = <span class="frac"><span>max(|<var>X</var>|)</span><span>127</span></span> , &nbsp; <var>q</var> = clip(round(<span class="frac"><span><var>x</var></span><span><var>s</var></span></span>), −127, 127) , &nbsp; <var>x̂</var> = <var>q</var> · <var>s</var></div>
+    <div class="math">非对称 UINT8：<var>s</var> = <span class="frac"><span><var>x</var><sub>max</sub> − <var>x</var><sub>min</sub></span><span>255</span></span> , &nbsp; <var>z</var> = round(<span class="frac"><span>−<var>x</var><sub>min</sub></span><span><var>s</var></span></span>) , &nbsp; <var>q</var> = clip(round(<span class="frac"><span><var>x</var></span><span><var>s</var></span></span>) + <var>z</var>, 0, 255) , &nbsp; <var>x̂</var> = (<var>q</var> − <var>z</var>) · <var>s</var></div>
+    <p>对称量化零点固定为 0，矩阵乘拆解后只剩纯整数乘加 <var>s</var><sub><var>A</var></sub><var>s</var><sub><var>B</var></sub> (<var>Q</var><sub><var>A</var></sub> <var>Q</var><sub><var>B</var></sub>)，最适合权重；非对称量化把单侧分布（如 ReLU 后全非负激活）的 256 个桶全部吃满，利用率高但计算时会多出涉及零点的交叉项。</p>
+
+    <div class="box ex"><p><strong>例</strong>　分别对向量 <var>x</var> = [−1.21, 0.35, 0.81, 2.54] 做对称 INT8 量化，以及对 <var>y</var> = [−0.50, 0.20, 1.00, 2.05] 做非对称 UINT8 量化，手算缩放因子与量化误差。</p>
+    <p>解：对 <var>x</var>，max(|<var>x</var>|) = 2.54，故 <var>s</var> = 2.54 / 127 = <strong>0.02</strong>。除以 0.02 得 [−60.5, 17.5, 40.5, 127]，按 NumPy 银行家舍入取整得 <var>q</var> = <strong>[−60, 18, 40, 127]</strong>，反量化 <var>x̂</var> = [−1.20, 0.36, 0.80, 2.54]，最大绝对误差为 <strong>0.01</strong>（恰好等于半个量化步长 <var>s</var>/2）。<br>
+    对 <var>y</var>，<var>s</var> = (2.05 − (−0.50)) / 255 = 2.55 / 255 = <strong>0.01</strong>，零点 <var>z</var> = round(0.50 / 0.01) = <strong>50</strong>。映射得 <var>q</var> = [0, 70, 150, 255]，反量化 <var>ŷ</var> = (<var>q</var> − 50) × 0.01 = [−0.50, 0.20, 1.00, 2.05]，无舍入误差。</p></div>
+
+    <h3>量化误差与离群点（Outlier）敏感性实测</h3>
+    <p>下面这段 Python 测试演示标准正态权重矩阵的 INT8 量化误差，以及当出现一个绝对值为 50 的离群激活值时，整张量（Per-Tensor）量化均方误差为何会暴涨约 100 倍（实测 MSE 从 <code>1.289e-04</code> 恶化到 <code>1.291e-02</code>）：</p>
+    <pre><code class="language-python">import numpy as np
+
+def quant_sym_int8(x):
+    s = np.max(np.abs(x)) / 127.0
+    q = np.clip(np.round(x / s), -127, 127).astype(np.int8)
+    return q, s
+
+def quant_asym_uint8(x):
+    x_min, x_max = np.min(x), np.max(x)
+    s = (x_max - x_min) / 255.0
+    zp = int(np.round(-x_min / s))
+    q = np.clip(np.round(x / s) + zp, 0, 255).astype(np.uint8)
+    return q, s, zp
+
+x = np.array([-1.21, 0.35, 0.81, 2.54], dtype=np.float64)
+q_s, s_s = quant_sym_int8(x)
+x_s = q_s.astype(np.float64) * s_s
+print("Sym q:", q_s.tolist(), "s:", round(s_s, 4), "max_err:", round(np.max(np.abs(x - x_s)), 4))
+
+rng = np.random.default_rng(0)
+w = rng.normal(0.0, 1.0, size=(1024, 1024))
+qw, sw = quant_sym_int8(w)
+w_hat = qw.astype(np.float64) * sw
+print(f"Normal(0,1) MSE={np.mean((w - w_hat)**2):.3e}, max_err={np.max(np.abs(w - w_hat)):.4f}")
+w_out = w.copy(); w_out[0, 0] = 50.0
+qo, so = quant_sym_int8(w_out)
+w_out_hat = qo.astype(np.float64) * so
+print(f"Outlier=50  MSE={np.mean((w_out - w_out_hat)**2):.3e}, max_err={np.max(np.abs(w_out - w_out_hat)):.4f}")</code></pre>
+
+    <div class="box warn"><p><strong>常见误区：以为 BF16 完全不需要 FP32 主权重</strong>。BF16 确实省去了 Loss Scaling（因为其指数范围与 FP32 一致），但它的尾数只有 7 位（在 1.0 附近相邻两数间距约 7.8×10<sup>−3</sup>）。如果直接用 BF16 原地更新参数 <var>w</var> − <var>η</var>·<var>u</var>，当学习率步长只有 10<sup>−4</sup> 量级时，加法会被尾数截断吞没（大数吃小数），因此混合精度训练中优化器仍必须维护一份 FP32 主权重。</p></div>
+  </section>
+
+  <section id="s6">
+    <h2>大模型训练显存精算账本</h2>
+    <p><strong>直觉</strong>：很多初学者认为“7B 模型半精度只有 14 GB，我用一张 24 GB 显存的消费级显卡应该足够拿来全参数微调”。但真跑起来立即报错 <code>CUDA Out of Memory</code>——因为训练显存不是只放一份权重，而是<strong>静态模型状态（Model States）</strong>与随序列长度膨胀的<strong>动态激活值（Activations）</strong>两笔大账。</p>
+
+    <div class="box def"><p><strong>混合精度 AdamW 静态显存（16<var>Ψ</var> 账本）</strong>：设模型总参数量为 <var>Ψ</var>，使用 FP16/BF16 前向与反向、配合 FP32 AdamW 优化器。静态驻留显存由四项构成，合计恒为 <strong>16<var>Ψ</var> 字节</strong>：</p></div>
+    <table>
+      <thead><tr><th>静态显存组成部分</th><th>数值精度</th><th>单参数字节数</th><th>总量表达式</th><th>7B 模型（Ψ = 7×10<sup>9</sup>）占用</th></tr></thead>
+      <tbody>
+        <tr><td>模型前向/反向工作权重</td><td>FP16 / BF16</td><td>2 Bytes</td><td>2<var>Ψ</var></td><td>14.0 GB</td></tr>
+        <tr><td>参数梯度（Gradients）</td><td>FP16 / BF16</td><td>2 Bytes</td><td>2<var>Ψ</var></td><td>14.0 GB</td></tr>
+        <tr><td>优化器主权重（FP32 Master Weights）</td><td>FP32</td><td>4 Bytes</td><td>4<var>Ψ</var></td><td>28.0 GB</td></tr>
+        <tr><td>Adam 一阶矩 <var>m</var> + 二阶矩 <var>v</var></td><td>FP32 + FP32</td><td>4 + 4 Bytes</td><td>8<var>Ψ</var></td><td>56.0 GB</td></tr>
+        <tr><td><strong>静态显存总计</strong></td><td>—</td><td><strong>16 Bytes</strong></td><td><strong>16<var>Ψ</var></strong></td><td><strong>112.0 GB（104.31 GiB）</strong></td></tr>
+      </tbody>
+    </table>
+
+    <h3>激活显存与梯度检查点（Gradient Checkpointing）账本</h3>
+    <p>除 16<var>Ψ</var> 静态显存外，前向传播产生的所有中间张量必须留存在显存里，直到反向传播算梯度时使用。以一个典型的 7B LLaMA 架构为例（层数 <var>L</var> = 32，隐藏维 <var>h</var> = 4096，注意力头数 <var>a</var> = 32，SwiGLU 中间维 <var>d</var><sub>ff</sub> = 11008），在序列长 <var>s</var> = 4096、微批大小 <var>b</var> = 1（FP16 占 2 Bytes）下逐项盘点单层激活：</p>
+    <ol>
+      <li><strong>注意力线性相关激活</strong>（Attn 输入 + <var>Q</var>, <var>K</var>, <var>V</var> + Attn 输出）：共 5 × <var>s</var><var>b</var><var>h</var> × 2 B = 10 × 4096 × 1 × 4096 = <strong>160.0 MiB/层</strong>；</li>
+      <li><strong>注意力分数矩阵 <var>S</var> 与概率矩阵 <var>P</var></strong>：若不用 FlashAttention，需存 2 × <var>b</var><var>a</var><var>s</var><sup>2</sup> × 2 B = 4 × 1 × 32 × 4096<sup>2</sup> = <strong>2048.0 MiB/层</strong>（即 2 GiB/层！）；若启用 FlashAttention，只需存 FP32 的 log-sum-exp（<var>b</var><var>a</var><var>s</var> × 4 B）= <strong>0.5 MiB/层</strong>；</li>
+      <li><strong>SwiGLU FFN 中间激活</strong>（FFN 输入 <var>s</var><var>b</var><var>h</var> + gate/up/silu 三个 <var>s</var><var>b</var><var>d</var><sub>ff</sub>）：2 × (<var>s</var><var>b</var><var>h</var> + 3<var>s</var><var>b</var><var>d</var><sub>ff</sub>) = 2 × 4096 × (4096 + 33024) = <strong>290.0 MiB/层</strong>。</li>
+    </ol>
+
+    <div class="box thm"><p><strong>激活显存与重计算权衡</strong>：开启梯度检查点（Activation Checkpointing）后，每层前向只保留其入口张量（2<var>s</var><var>b</var><var>h</var> = 32 MiB/层），反向到达该层时再临时重算一遍前向（增加约 33% 前向计算量，总训练计算量从 6<var>Ψ</var><var>D</var> 增至 8<var>Ψ</var><var>D</var>），把激活显存由 <var>O</var>(<var>L</var>) 压低到近乎与层数无关的少量检查点加上单层峰值。</p></div>
+
+    <div class="box ex"><p><strong>例</strong>　分别计算上述 7B 模型在 <var>s</var> = 4096、<var>b</var> = 1 与 <var>b</var> = 8 时，32 层的总激活显存（三种策略对比）。</p>
+    <p>解：当 <var>b</var> = 1 时：<br>
+    ① 朴素实现（无 FlashAttention）：(160 + 2048 + 290) = 2498 MiB/层，32 层合计 <strong>78.06 GiB</strong>；<br>
+    ② 开启 FlashAttention：(160 + 0.5 + 290) = 450.5 MiB/层，32 层合计 <strong>14.08 GiB</strong>；<br>
+    ③ FlashAttention + 全层梯度检查点：32 × 32 MiB（各层入口）+ 450.5 MiB（单层重算峰值）= <strong>1.44 GiB</strong>！<br>
+    若把批大小提到 <var>b</var> = 8：朴素实现暴涨至 <strong>624.50 GiB</strong>，FlashAttention 需 <strong>112.63 GiB</strong>（仍撑爆单卡 80 GB），而 FlashAttention + 梯度检查点仅需 8 × 1.0 + 8 × 0.44 = <strong>11.52 GiB</strong>。</p></div>
+
+    <div class="box warn"><p><strong>常见误区：只算模型不留碎片与临时缓冲余量</strong>。即使静态显存 + 激活恰好等于 78 GB，在 80 GB 显卡上往往也会 OOM——PyTorch 的 CUDA Caching Allocator 存在内存碎片，通信集合操作（All-Reduce）与 CUDA 上下文/cuBLAS 工作区本身还需额外预留 2–6 GB 显存。</p></div>
+  </section>
+
+  <section id="s7">
+    <h2>推理服务与 KV Cache 精算</h2>
+    <p><strong>直觉</strong>：如果模型在自回归生成第 1000 个词时，每吐出一个新词都要把前面 999 个词的 Key 和 Value 向量重新算一遍，生成长度为 <var>S</var> 的回答将耗费 <var>O</var>(<var>S</var><sup>2</sup>) 算力，根本无法实时交互。于是推理引擎把历史所有层算过的 K 和 V 向量缓存在显存里——这就是 <strong>KV Cache</strong>，典型的“以显存空间换生成速度”。但在长上下文与高并发下，KV Cache 自身会膨胀成比模型权重更庞大的显存吞噬兽。</p>
+
+    <div class="box def"><p><strong>KV Cache 精确显存公式</strong>：设 Transformer 共有 <var>L</var> 层，每层有 <var>n</var><sub>kv</sub> 个 Key/Value 注意力头，单头维度为 <var>d</var><sub>head</sub>，当前上下文总序列长度为 <var>S</var>（Prompt + 已生成部分），并发批大小为 <var>B</var>，每个标量占 <var>b</var><sub>elem</sub> 字节（FP16/BF16 为 2 字节，FP8/INT8 为 1 字节）。因子 2 对应 K 与 V 两张缓存：</p></div>
+
+    <div class="math">Mem<sub>KV</sub> = 2 × <var>L</var> × <var>n</var><sub>kv</sub> × <var>d</var><sub>head</sub> × <var>S</var> × <var>B</var> × <var>b</var><sub>elem</sub></div>
+
+    <h3>MHA、GQA 与 MQA 的显存节省倍率</h3>
+    <p>传统多头注意力（MHA）中 <var>n</var><sub>kv</sub> = <var>n</var><sub>q</sub>（查询头与键值头数量相同）；而现代大模型普遍采用<strong>分组查询注意力（Grouped-Query Attention, GQA）</strong>，让每 <var>g</var> 个查询头共享同一组 KV 头（<var>n</var><sub>kv</sub> = <var>n</var><sub>q</sub> / <var>g</var>），极端情况 <var>n</var><sub>kv</sub> = 1 称为多查询注意力（MQA）。由于 <var>Mem</var><sub>KV</sub> 与 <var>n</var><sub>kv</sub> 成正比，GQA 直接把 KV Cache 压缩为原来的 <strong>1/<var>g</var>（即省 <var>g</var> 倍显存，也减少 <var>g</var> 倍 Decode 阶段的 KV 读取带宽）</strong>。</p>
+
+    <div class="box ex"><p><strong>例</strong>　比较两个 7B~8B 级模型在 FP16（<var>b</var><sub>elem</sub> = 2）下的 KV Cache 占用：模型 A 为标准 MHA（<var>L</var>=32, <var>n</var><sub>q</sub>=<var>n</var><sub>kv</sub>=32, <var>d</var><sub>head</sub>=128）；模型 B 采用 GQA（<var>L</var>=32, <var>n</var><sub>q</sub>=32, <var>n</var><sub>kv</sub>=8, <var>d</var><sub>head</sub>=128，分组因子 <var>g</var>=4）。计算不同序列长与并发度下的 KV Cache 体积。</p>
+    <p>解：先算单 token 单请求（<var>S</var>=1, <var>B</var>=1）的 KV 增量：<br>
+    模型 A（MHA）：2 × 32 × 32 × 128 × 2 = 524,288 Bytes = <strong>512 KiB/token</strong>；<br>
+    模型 B（GQA）：2 × 32 × 8 × 128 × 2 = 131,072 Bytes = <strong>128 KiB/token</strong>（恰好省 <strong>4 倍</strong>）。</p></div>
+
+    <table>
+      <thead><tr><th>并发配置 (<var>S</var>, <var>B</var>)</th><th>MHA 模型 A (<var>n</var><sub>kv</sub>=32)</th><th>GQA 模型 B (<var>n</var><sub>kv</sub>=8)</th><th>能否装进单卡 80 GB（权重 14 GB 后剩 66 GB）</th></tr></thead>
+      <tbody>
+        <tr><td><var>S</var> = 2048, <var>B</var> = 1</td><td>1.00 GiB</td><td>0.25 GiB</td><td>均轻松装下</td></tr>
+        <tr><td><var>S</var> = 4096, <var>B</var> = 16</td><td><strong>32.00 GiB</strong></td><td><strong>8.00 GiB</strong></td><td>MHA 勉强够用；GQA 富余可继续扩大批大小</td></tr>
+        <tr><td><var>S</var> = 32768, <var>B</var> = 8</td><td><strong>128.00 GiB</strong></td><td><strong>32.00 GiB</strong></td><td>MHA 直接爆卡（OOM）；GQA 仍可单卡服务</td></tr>
+      </tbody>
+    </table>
+
+    <h3>PagedAttention 与 Continuous Batching 工程要点</h3>
+    <p>PagedAttention 借鉴虚拟内存分页，将 KV Cache 切分为固定物理块并按块表映射，消除连续预分配导致的内部碎片；配合 Continuous Batching（迭代级调度），请求结束即释放页表并动态补入新请求，大幅提高吞吐。</p>
+
+    <div class="box warn"><p><strong>常见误区：只按权重估算推理显存</strong>。在长上下文（<var>S</var>=32K）与高并发（<var>B</var>=16）下，KV Cache 体积常达权重的数倍，并在 Decode 阶段主导 HBM 访存带宽。</p></div>
+  </section>
+
+  <section id="s8">
+    <h2>分布式训练并行策略</h2>
+    <p><strong>直觉</strong>：当模型本身和显存账本撑破单卡容量、或者单卡算完需要几百天时，必须把计算与状态拆到成百上千张 GPU 上。分布式并行只有三个正交切分方向：<strong>按样本批切（Data Parallelism, DP）</strong>、<strong>按算子张量维度切（Tensor Parallelism, TP）</strong>、<strong>按模型层数切（Pipeline Parallelism, PP）</strong>。工程设计的艺术在于把通信量最大的策略关进高带宽机内 NVLink，把低通信量策略放到跨机网络上。</p>
+
+    <h3>1. 数据并行（DP）与环形 All-Reduce 通信量</h3>
+    <p>经典 DDP 在每张卡保留完整模型副本，仅切分输入微批数据；反向传播结束后，所有 <var>p</var> 张卡对总长为 <var>M</var> 字节的梯度向量执行 All-Reduce 归约求和。采用带宽最优的<strong>环形（Ring）All-Reduce</strong>，逻辑上把 <var>p</var> 张卡连成环，数据切成 <var>p</var> 块，依次执行一次 Reduce-Scatter（<var>p</var>−1 步，每步发 <var>M</var>/<var>p</var>）与一次 All-Gather（<var>p</var>−1 步，每步发 <var>M</var>/<var>p</var>），单卡总发送（亦等于接收）通信量为：</p>
+    <div class="math">Comm<sub>Ring-AR</sub> = 2 · <span class="frac"><span><var>p</var> − 1</span><span><var>p</var></span></span> · <var>M</var></div>
+    <p>注意随着卡数 <var>p</var> 增大，每张卡的通信量趋近于恒定的 2<var>M</var>，与总卡数 <var>p</var> 无关（但延迟线性增为 2(<var>p</var>−1) 跳）。以 7B BF16 梯度（<var>M</var>=14 GB）、<var>p</var>=8 为例，单卡需传输 2 × (7/8) × 14 = <strong>24.50 GB</strong>。</p>
+
+    <h3>2. ZeRO-1 / ZeRO-2 / ZeRO-3 分片显存账本</h3>
+    <p>DDP 的最大浪费在于每张卡都冗余保存了完全一模一样的 16<var>Ψ</var> 静态状态。微软 DeepSpeed 提出的 <strong>ZeRO（Zero Redundancy Optimizer）</strong>利用 Reduce-Scatter + All-Gather 拆解，把静态显存按 <var>p</var> 卡分片摊薄：</p>
+    <table>
+      <thead><tr><th>策略</th><th>分片对象</th><th>单卡静态显存公式</th><th>7B 模型 <var>p</var>=64 单卡静态显存</th><th>相对 DDP 通信量增量</th></tr></thead>
+      <tbody>
+        <tr><td>标准 DDP</td><td>无（全冗余）</td><td>16<var>Ψ</var></td><td><strong>112.00 GB</strong>（爆 80G 卡）</td><td>1.0×（2<var>M</var>）</td></tr>
+        <tr><td><strong>ZeRO-1</strong></td><td>分片优化器状态（12<var>Ψ</var>）</td><td>2<var>Ψ</var> + 2<var>Ψ</var> + 12<var>Ψ</var>/<var>p</var></td><td>14 + 14 + 1.3125 = <strong>29.31 GB</strong></td><td><strong>1.0×</strong>（零额外通信！）</td></tr>
+        <tr><td><strong>ZeRO-2</strong></td><td>再分片梯度（2<var>Ψ</var>）</td><td>2<var>Ψ</var> + 14<var>Ψ</var>/<var>p</var></td><td>14 + 1.53125 = <strong>15.53 GB</strong></td><td><strong>1.0×</strong>（零额外通信！）</td></tr>
+        <tr><td><strong>ZeRO-3</strong></td><td>再分片权重（2<var>Ψ</var>）</td><td>16<var>Ψ</var>/<var>p</var></td><td>112 / 64 = <strong>1.75 GB</strong></td><td><strong>1.5×</strong>（前向+反向需重新 All-Gather 权重）</td></tr>
+      </tbody>
+    </table>
+    <p>注意到一个优雅结论：ZeRO-1 与 ZeRO-2 仅仅把原生 All-Reduce 拆成“反向 Reduce-Scatter + 步末 All-Gather 更新后的参数”，总通信量依然是 2<var>M</var>，堪称<strong>免费的显存午餐</strong>；唯有 ZeRO-3（即 PyTorch FSDP）需要在每层前向与反向临时 All-Gather 参数再释放，增加 50% 通信开销。</p>
+
+    <h3>3. 张量并行（TP）：为何每层前向/反向各 2 次 All-Reduce？</h3>
+    <p>当单层权重也想拆散或激活延迟必须靠多卡同算压低时，Megatron-LM 采用<strong>列切 + 行切（Column-Parallel + Row-Parallel）</strong>对线性层配对切分：</p>
+    <ul>
+      <li><strong>MLP 块</strong>：第一个投影矩阵 <var>W</var><sub>1</sub> 按列切分（[<var>W</var><sub>1,A</sub>, <var>W</var><sub>1,B</sub>]），输入 <var>X</var> 广播到各卡后本地算出 [<var>X</var><var>W</var><sub>1,A</sub>, <var>X</var><var>W</var><sub>1,B</sub>]；由于 GeLU/SiLU 是逐元素运算，各卡直接本地激活，无需通信！第二个矩阵 <var>W</var><sub>2</sub> 按行切分（[<var>W</var><sub>2,A</sub>; <var>W</var><sub>2,B</sub>]），各卡做局部矩阵乘后，通过<strong>1 次 All-Reduce</strong> 相加汇总得到完整输出 <var>Y</var>。</li>
+      <li><strong>Self-Attention 块</strong>：把多个注意力头分摊到不同 GPU 上（Q/K/V 权重天然列切），各卡独立算完各自负责的头，随后输出投影 <var>W</var><sub><var>O</var></sub> 按行切分，经 <strong>1 次 All-Reduce</strong> 汇总。</li>
+    </ul>
+    <p>因此，每个 Transformer 层前向触发 <strong>2 次激活 All-Reduce</strong>（Attention 1 次 + MLP 1 次），反向对称触发 <strong>2 次 All-Reduce</strong>。因同步开销在关键路径上，TP 通常严格限在<strong>单机 8 卡 NVLink 内</strong>（<var>tp</var> ≤ 8）。</p>
+
+    <h3>4. 流水线并行（PP）与气泡率</h3>
+    <p>将 <var>L</var> 层按深度切给 <var>p</var> 个阶段（Stage），相邻 Stage 间只需在层边界传递很小的激活张量（点对点 Send/Recv，非常适合跨机低带宽网络）。但朴素流水线会让其余阶段干等当前微批算完，形成流水线空闲<strong>气泡（Bubble）</strong>。若把一个全局批拆为 <var>m</var> 个微批（Micro-batches），无论 GPipe 还是 1F1B 调度，总共有 <var>p</var> − 1 个阶段填不满的时间槽，理论气泡时间占比为：</p>
+    <div class="math">Bubble Ratio = <span class="frac"><span><var>p</var> − 1</span><span><var>m</var> + <var>p</var> − 1</span></span></div>
+
+    <div class="box ex"><p><strong>例</strong>　设流水线并行度 <var>p</var> = 4，分别计算微批数量 <var>m</var> = 4 与 <var>m</var> = 16 时的气泡率；再考虑 <var>p</var> = 8, <var>m</var> = 32 时的气泡率。</p>
+    <p>解：<var>p</var>=4, <var>m</var>=4 时：3 / (4 + 3) = 3/7 ≈ <strong>42.86%</strong>（近一半算力在空转！）；把微批切细到 <var>m</var>=16 时：3 / (16 + 3) = 3/19 ≈ <strong>15.79%</strong>；当 <var>p</var>=8, <var>m</var>=32 时：7 / (32 + 7) = 7/39 ≈ <strong>17.95%</strong>。工程上常要求 <var>m</var> ≥ 4<var>p</var> 以把气泡压到 20% 以下。</p></div>
+
+    <div class="box warn"><p><strong>常见误区：跨节点开 Tensor Parallel</strong>。把 <var>tp</var>=16 跨越两台只有 25–100 Gbps 网卡的服务器，意味着每层前向+反向 4 次同步 All-Reduce 都要走慢速跨机网络，计算时间还没网络握手久，集群利用率会暴跌至 10% 以下。经典 3D 并行铁律是：<strong>机内用 TP，机间用 PP 传激活，最外层用 DP/ZeRO 扩吞吐</strong>。</p></div>
+  </section>
+
+  <section id="exercises">
+    <h2>习题与解答</h2>
+    <div class="exercises"><ol>
+      <li><strong>[基础 · 6ΨD 估算]</strong> 某团队用 512 张 A100（FP16 峰值 312 TFLOPS）预训练一个 13B 模型，计划喂入 1T tokens，实测集群 MFU 为 40%。求约需多少天完成训练？
+        <details class="sol"><summary>查看解答</summary><p>总计算量 <var>C</var> = 6 × 13×10<sup>9</sup> × 1×10<sup>12</sup> = 7.8×10<sup>22</sup> FLOPs。512 卡有效算力 = 512 × 312×10<sup>12</sup> × 0.40 = 6.3898×10<sup>16</sup> FLOP/s。总时间 = 7.8×10<sup>22</sup> / 6.3898×10<sup>16</sup> ≈ 1.221×10<sup>6</sup> s ≈ <strong>14.13 天</strong>。</p></details></li>
+
+      <li><strong>[概念 · 自动微分广播]</strong> 在 <code>Tensor</code> 中，前向执行 <code>y = A * b</code>，其中 <code>A</code> 形状为 <code>(8, 16, 32)</code>，<code>b</code> 形状为 <code>(1, 32)</code>。反向传播时 <code>unbroadcast</code> 会对 <code>out.grad</code>（形状 <code>(8, 16, 32)</code>）沿哪几个维度求和以得到 <code>b.grad</code>？
+        <details class="sol"><summary>查看解答</summary><p><code>b</code> 只有 2 个维度而 <code>out.grad</code> 有 3 个维度。第一步先沿第 0 轴求和消除多出的维度，形状变为 <code>(16, 32)</code>；第二步与 <code>b.shape = (1, 32)</code> 对齐，发现第 0 轴在 <code>b</code> 中为 1、在梯度中为 16，于是沿该轴求和并保留 <code>keepdims=True</code>，最终得到形状为 <code>(1, 32)</code> 的 <code>b.grad</code>（等价于沿原始 <code>out.grad</code> 的第 0、1 两轴同时归约求和）。</p></details></li>
+
+      <li><strong>[手算 · Roofline 算子诊断]</strong> 在 A100 SXM（FP16 312 TFLOPS，HBM 带宽 2.0 TB/s）上，对 1024×4096 的 FP16 激活矩阵做逐元素 SwiGLU（假设每个元素读入 2 个张量共 4 Bytes、写出 1 个张量 2 Bytes，执行 6 次浮点运算）。求该未融合算子的 AI 与最高实测性能；若算子融合后省去 1 次中间读写，AI 提升多少？
+        <details class="sol"><summary>查看解答</summary><p>未融合：每个元素共读写 6 Bytes、做 6 次浮点运算，AI = 6 / 6 = <strong>1.0 FLOP/Byte</strong>。A100 脊点为 312 / 2.0 = 156 FLOP/B，故处于极度访存受限区，实测性能上限仅 1.0 × 2.0 = <strong>2.0 TFLOPS</strong>（不到峰值算力的 0.65%）。若上游线性层直接把输出留片上或融合为单一核函数，每个元素最终只需从外部读写合计 4 Bytes，AI 提升为 6/4 = 1.5 FLOP/B（性能直接提高 50%）。</p></details></li>
+
+      <li><strong>[手算 · Online Softmax 分块合并]</strong> 已知注意力分数第一块 <var>B</var><sub>1</sub> = [0, 2]、对应值 <var>V</var><sub>1</sub> = [5, 15]；第二块 <var>B</var><sub>2</sub> = [2, 2]、对应值 <var>V</var><sub>2</sub> = [25, 35]。用 Online Softmax 两步更新公式手算合并后的 <var>m</var><sub>new</sub>、<var>l</var><sub>new</sub> 与最终输出。
+        <details class="sol"><summary>查看解答</summary><p>第 1 块：<var>m</var><sub>1</sub> = 2，<var>l</var><sub>1</sub> = <var>e</var><sup>−2</sup> + 1 ≈ 1.1353，<var>o</var><sub>1</sub> = 5<var>e</var><sup>−2</sup> + 15 ≈ 15.6767。<br>
+        第 2 块局部：<var>m</var><sub>2</sub> = 2，<var>l</var><sub>2</sub> = <var>e</var><sup>0</sup> + <var>e</var><sup>0</sup> = 2，<var>o</var><sub>2</sub> = 25 + 35 = 60。<br>
+        合并：<var>m</var><sub>new</sub> = max(2, 2) = 2，<var>α</var> = <var>e</var><sup>2−2</sup> = 1。<var>l</var><sub>new</sub> = 1.1353 × 1 + 2 = <strong>3.1353</strong>；<var>o</var><sub>new</sub> = 15.6767 × 1 + 60 = <strong>75.6767</strong>；最终输出 = 75.6767 / 3.1353 ≈ <strong>24.1367</strong>。</p></details></li>
+
+      <li><strong>[精度 · INT8 量化与平滑]</strong> 某激活向量含有正常值 [−0.8, 0.4, 0.9] 以及一个通道离群值 31.75。计算直接 Per-Tensor 对称 INT8 量化时，前三个小值的量化步长与最大相对误差；并简述 SmoothQuant 为何能缓解这一问题？
+        <details class="sol"><summary>查看解答</summary><p>直接对称 INT8 缩放因子 <var>s</var> = 31.75 / 127 = <strong>0.25</strong>。于是 0.4 / 0.25 = 1.6 取整为 2，反量化为 0.50（相对误差高达 25%！），若值在 0.12 以下将直接归零。SmoothQuant 通过数学等价变换 (<var>X</var> diag(<var>s</var>)<sup>−1</sup>)(diag(<var>s</var>) <var>W</var>)，把激活中的离群幅度平滑转移一部分到极易量化的权重通道上，压低激活峰值以缩小量化步长。</p></details></li>
+
+      <li><strong>[精算 · 训练显存对比]</strong> 使用混合精度 AdamW 训练一个 <var>Ψ</var> = 14B 模型，若单机有 8 张 80 GB 显存 GPU（总计 640 GB），分别在“标准 DDP”与“ZeRO-2”下计算每张卡的静态显存占用，判断是否装得下？
+        <details class="sol"><summary>查看解答</summary><p>14B 模型全静态状态总量为 16<var>Ψ</var> = 16 × 14 = 224 GB。<br>
+        ① 标准 DDP：每卡独立存完整 16<var>Ψ</var> = <strong>224 GB/卡</strong>，远超 80 GB 显存上限，直接 OOM；<br>
+        ② ZeRO-2（<var>p</var>=8）：每卡需存 2<var>Ψ</var> + 14<var>Ψ</var>/8 = 28 + 196/8 = 28 + 24.5 = <strong>52.5 GB/卡</strong>，可以装进 80 GB 显卡并留出约 27.5 GB 给激活与通信缓冲！</p></details></li>
+
+      <li><strong>[精算 · KV Cache 与量化]</strong> 一个 70B 参数模型（<var>L</var>=80, <var>n</var><sub>kv</sub>=8, <var>d</var><sub>head</sub>=128），若用 FP16 存储权重（140 GB）和 KV Cache，部署在 4 张 80 GB GPU（总显存 320 GB）上以 <var>tp</var>=4 运行：若预留 20 GB 给工作空间，剩余显存最多支持序列长 <var>S</var>=8192 下多少并发批大小 <var>B</var>？若把 KV Cache 量化为 INT8（<var>b</var><sub>elem</sub>=1）呢？
+        <details class="sol"><summary>查看解答</summary><p>可用显存为 320 − 140 − 20 = <strong>160 GB</strong>（≈ 149.0 GiB）。<br>
+        单请求 <var>S</var>=8192 在 FP16 下的 KV Cache = 2 × 80 × 8 × 128 × 8192 × 2 = 2,684,354,560 Bytes = <strong>2.50 GiB</strong>（约 2.68 GB）。因此 FP16 最多支持 ⌊149.0 / 2.50⌋ = <strong>59</strong> 个并发；若将 KV Cache 量化为 INT8，单请求减半为 1.25 GiB，并发上限翻倍至 <strong>119</strong>。</p></details></li>
+
+      <li><strong>[系统设计 · 3D 并行切分]</strong> 现有一座由 16 台服务器构成的集群，每台机器内置 8 张通过 NVLink 全互联的 80 GB H100（共 128 卡），跨机器仅有 200 Gbps 以太网（25 GB/s）。要训练一个 70B 大模型（总静态显存 1120 GB），请给出合理的 (<var>tp</var>, <var>pp</var>, <var>dp</var>) 切分方案并说明理由。
+        <details class="sol"><summary>查看解答</summary><p>推荐方案：<strong><var>tp</var> = 8, <var>pp</var> = 4, <var>dp</var> = 4</strong>（8 × 4 × 4 = 128 卡）。理由：<br>
+        ① <strong>机内 <var>tp</var> = 8</strong>：把每层 4 次高频率阻塞的激活 All-Reduce 严格锁在单机 900 GB/s 的 NVLink 内；<br>
+        ② <strong>机间 <var>pp</var> = 4</strong>：单个模型副本跨 4 台机（共 32 张卡，每卡只需摊 70B 模型静态状态中的 1120/32 = 35 GB，若配 ZeRO-1 跨 4 组副本还可再把优化器摊薄到 8.75 GB + 几 GB 权重），阶段间跨机仅传极小的层边界激活张量；<br>
+        ③ <strong>最外层 <var>dp</var> = 4</strong>（配 ZeRO-1）：将 4 个 32 卡流水线副本做数据并行，梯度同步可与微批流水线尾部计算重叠，在低速 25 GB/s 跨机网络上最大化扩展效率。</p></details></li>
+
+      <li><strong>[调试 · 性能排查]</strong> 你接手了一个在线大模型推理服务，发现用户输入 2000 字 Prompt 后的首字延迟（TTFT）正常，但生成后续文本时（Decode）每个 token 耗时高达 80 ms，且 GPU 利用率监控仅显示 2%。请定位可能原因并列出两条加速抓手。
+        <details class="sol"><summary>查看解答</summary><p>现象诊断：TTFT 正常说明 Prefill 矩阵乘吃到了张量核心；Decode 利用率极低且延迟高，说明当前处于极度<strong>HBM 带宽受限</strong>状态，或者受限于过小的并发批大小（batch=1 时每次生成都要扫一遍全量权重，7B FP16 14 GB 即使以 2 TB/s 读取也需 ~7 ms，70B 则达 70 ms）。<br>
+        加速抓手：① 开启 <strong>Continuous Batching + PagedAttention</strong> 提高在线并发度 <var>B</var>，在不显著增加单步读权重时间的前提下把算术强度提高 <var>B</var> 倍；② 对权重执行 <strong>W4A16（INT4 权重量化）</strong>把每步必须搬运的字节数直接压成原来的 1/4，或引入<strong>投机采样（Speculative Decoding）</strong>一次验证多个草稿 token 把 GEMV 变回小矩阵乘 GEMM。</p></details></li>
+    </ol></div>
+  </section>
+
+  <section id="reading">
+    <h2>延伸阅读</h2>
+    <ul class="reading-list">
+      <li><a href="https://dlsyscourse.org/" target="_blank" rel="noopener">CMU 10-414 / 10-714: Deep Learning Systems (Tianqi Chen &amp; Zico Kolter)</a> — 手写自动微分引擎、CUDA/CPU 算子加速与硬件后端设计的经典课程。</li>
+      <li><a href="https://stanford-cs336.github.io/spring2025/" target="_blank" rel="noopener">Stanford CS336: Language Modeling from Scratch (Spring 2025)</a> — 从 Tokenizer、Transformer 内核剖析到并行训练、显存优化与 Scaling Laws 的全栈系统课程。</li>
+      <li><a href="https://hanlab.mit.edu/courses/2024-fall-65940" target="_blank" rel="noopener">MIT 6.5940: TinyML and Efficient Deep Learning Computing (Song Han)</a> — 深入讲解量化、剪枝、KV Cache 压缩与推理引擎优化。</li>
+      <li><a href="https://arxiv.org/abs/2205.14135" target="_blank" rel="noopener">FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness (Dao et al., 2022)</a> — IO 感知算子设计奠基论文，完整推导在线 Softmax 分块归约与反向重计算。</li>
+    </ul>
+  </section>
+
+  <div class="summary-card"><h2>本讲要点</h2><ul>
+    <li><strong>三堵墙与 Roofline</strong>：用算术强度 AI = FLOPs / Bytes 对照硬件脊点，一眼分辨算力受限（Prefill / 大 GEMM）与带宽受限（Decode / 逐元素算子）。</li>
+    <li><strong>计算图与 IO 感知融合</strong>：反向模式 AD 依赖拓扑逆序与广播归约；FlashAttention 利用在线 Softmax 分块合并把注意力 HBM 访存从 <var>O</var>(<var>N</var><sup>2</sup>) 降到 <var>O</var>(<var>N</var>)。</li>
+    <li><strong>精度与显存账本</strong>：混合精度 AdamW 需 16<var>Ψ</var> 静态显存与梯度检查点权衡；推理侧 KV Cache = 2<var>L</var><var>n</var><sub>kv</sub><var>d</var><sub>head</sub><var>S</var><var>B</var><var>b</var><sub>elem</sub>，GQA 与 PagedAttention 是长文本核心杠杆。</li>
+    <li><strong>分布式 3D 并行铁律</strong>：Ring All-Reduce 传 2(<var>p</var>−1)/<var>p</var>·<var>M</var>；ZeRO-1/2 零额外通信摊薄静态显存；机内高带宽用 TP，跨机低带宽用 PP（控 <var>m</var> ≥ 4<var>p</var> 压气泡）与 DP。</li>
+  </ul></div>
+
+  <div class="pager"><a href="/notes/">← 全部讲义</a><a href="/core/#course-mlsys">在学习路线中查看这门课 →</a></div>
+</main>
+<footer>拾光 · 计算机科学学习资料</footer>
+</body>
+</html>

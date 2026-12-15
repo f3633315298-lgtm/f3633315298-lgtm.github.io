@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="zh-CN" data-sky="article">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>计算机系统底层原理 · 完整讲义 · 拾光</title>
+<meta name="description" content="从比特与补码、IEEE 754 与 FP16/BF16，到 x86-64 栈帧、Cache 映射、矩阵分块优化、虚拟内存与并发原子性，构建机器级系统直觉。">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/notes/notes.css">
+<link rel="stylesheet" href="/assets/celestial.css">
+</head>
+<body>
+<header><nav><a href="/">拾光</a><a href="/path/">登神之路</a><a href="/notes/">完整讲义</a><a href="/roadmap/">四年学习地图</a><a href="/core/sequence/">课程指南</a></nav></header>
+<main class="notes">
+  <p class="crumb">拾光讲义 · 核心必修 · 体系结构与系统</p>
+  <h1>计算机系统底层原理</h1>
+  <p class="lead">高级语言让你假装内存无限、整数不溢出、代码顺序执行；这门课揭开编译器、硬件与操作系统合谋搭起的幻象，让你看清每行代码在硅片与主存里的真实代价。</p>
+  <p class="meta"><span><b>先修</b>　C/Python 基础、离散数学</span><span><b>建议用时</b>　36–48 小时（含手算与实验）</span><span><b>学完你能</b>　手算补码/IEEE 754/Cache/页表、写出缓存友好循环、定位并发竞争</span></p>
+
+  <nav class="toc" aria-label="本讲义目录"><h2>目录</h2><ol>
+    <li><a href="#s1">信息的位表示、补码与整数溢出</a></li>
+    <li><a href="#s2">IEEE 754 浮点数与大模型中的 FP16 / BF16</a></li>
+    <li><a href="#s3">机器级表示、指令执行与函数调用栈帧</a></li>
+    <li><a href="#s4">存储器层次结构与局部性原理</a></li>
+    <li><a href="#s5">高速缓存（Cache）映射与命中率手算</a></li>
+    <li><a href="#s6">缓存友好的高性能代码：矩阵乘法循环重排与分块</a></li>
+    <li><a href="#s7">虚拟内存、多级页表与写时复制</a></li>
+    <li><a href="#s8">并发控制与原子性</a></li>
+    <li><a href="#exercises">习题与解答</a></li>
+    <li><a href="#reading">延伸阅读</a></li>
+  </ol></nav>
+
+  <section id="s1">
+    <h2>信息的位表示、补码与整数溢出</h2>
+    <p><strong>直觉</strong>：计算机里没有“负号”，也没有“小数点”，只有高低电平构成的比特（bit）。同一串 8 比特 <code>11111111</code>，无符号视角下是 <code>255</code>，补码视角下却是 <code>-1</code>。信息本身没有内在含义，<strong>含义完全取决于解释它的编码规则</strong>。硬件加法器之所以无需单独设计减法电路，正是因为补码把负数变成了模算术（modular arithmetic）里的加法逆元——如同钟表拨回 1 小时与向前拨 11 小时指向同一个刻度。</p>
+
+    <div class="box def"><p><strong>无符号编码与补码编码（Two’s Complement）</strong>：设 <var>w</var> 位比特向量为 <var>x</var> = [<var>x</var><sub><var>w</var>−1</sub>, <var>x</var><sub><var>w</var>−2</sub>, …, <var>x</var><sub>0</sub>]，<var>x</var><sub><var>i</var></sub> ∈ {0, 1}。无符号解释 B2U<sub><var>w</var></sub>(<var>x</var>) 与补码解释 B2T<sub><var>w</var></sub>(<var>x</var>) 定义如下：</p></div>
+
+    <div class="math">B2U<sub><var>w</var></sub>(<var>x</var>) = ∑<sub><var>i</var>=0</sub><sup><var>w</var>−1</sup> <var>x</var><sub><var>i</var></sub> · 2<sup><var>i</var></sup> &nbsp;&nbsp;&nbsp;&nbsp; B2T<sub><var>w</var></sub>(<var>x</var>) = −<var>x</var><sub><var>w</var>−1</sub> · 2<sup><var>w</var>−1</sup> + ∑<sub><var>i</var>=0</sub><sup><var>w</var>−2</sup> <var>x</var><sub><var>i</var></sub> · 2<sup><var>i</var></sup></div>
+
+    <h3>补码权重与范围不对称性</h3>
+    <p>无符号与补码唯一的差异只在<strong>最高位权重</strong>：前者赋予 +2<sup><var>w</var>−1</sup>，补码仅把最高位改为 −2<sup><var>w</var>−1</sup>，其余低位不变。由此得出两个核心性质：零有唯一编码（全 <code>0</code>）；表示范围天生不对称（负数多一个）：</p>
+    <table>
+      <thead><tr><th>位宽 <var>w</var></th><th>最小值 <var>TMin</var><sub><var>w</var></sub> = −2<sup><var>w</var>−1</sup></th><th>最大值 <var>TMax</var><sub><var>w</var></sub> = 2<sup><var>w</var>−1</sup> − 1</th><th>无符号最大值 <var>UMax</var><sub><var>w</var></sub> = 2<sup><var>w</var></sup> − 1</th></tr></thead>
+      <tbody>
+        <tr><td>8 位（<code>int8_t</code>）</td><td>−128（<code>0x80</code> = <code>1000 0000</code>）</td><td>127（<code>0x7F</code> = <code>0111 1111</code>）</td><td>255（<code>0xFF</code>）</td></tr>
+        <tr><td>16 位（<code>int16_t</code>）</td><td>−32,768（<code>0x8000</code>）</td><td>32,767（<code>0x7FFF</code>）</td><td>65,535（<code>0xFFFF</code>）</td></tr>
+        <tr><td>32 位（<code>int32_t</code>）</td><td>−2,147,483,648（<code>0x80000000</code>）</td><td>2,147,483,647（<code>0x7FFFFFFF</code>）</td><td>4,294,967,295（<code>0xFFFFFFFF</code>）</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box thm"><p><strong>补码取反与 <var>TMin</var> 的奇点</strong>：在 <var>w</var> 位模 2<sup><var>w</var></sup> 算术下，任意 <var>x</var> 的加法逆元满足 −<sub><var>w</var></sub><sup>t</sup><var>x</var> = ~<var>x</var> + 1（按位取反加 1）。由于 |<var>TMin</var><sub><var>w</var></sub>| = 2<sup><var>w</var>−1</sup> &gt; <var>TMax</var><sub><var>w</var></sub>，对 <var>TMin</var><sub><var>w</var></sub> 取反加 1 会在硬件中溢出并映射回它自身：−<var>TMin</var><sub><var>w</var></sub> = <var>TMin</var><sub><var>w</var></sub>。</p></div>
+
+    <div class="box ex"><p><strong>例题</strong>　（1）求 8 位补码 <code>1011 0101</code><sub>2</sub> 的有符号与无符号值；（2）验证 8 位与 32 位对 <var>TMin</var> 取反的结果；（3）求 C 表达式 <code>-1 &lt; 0U</code> 的值。</p>
+    <p><strong>解</strong>：（1）低 7 位权重和为 32 + 16 + 4 + 1 = 53。无符号解释为 128 + 53 = <strong>181</strong>；补码解释为 −128 + 53 = <strong>−75</strong>（满足 181 − 256 = −75）。</p>
+    <p>（2）8 位 <var>TMin</var><sub>8</sub> = −128（<code>0x80</code>），取反得 <code>0x7F</code>（127），加 1 进位回 <code>0x80</code>，仍为 <strong>−128</strong>。同理 32 位 <code>~0x80000000 + 1 = 0x80000000</code>，即 <strong>−2,147,483,648</strong>。</p>
+    <p>（3）C 语言在二元比较中若混用 <code>int</code> 与 <code>unsigned int</code>，会把有符号操作数<strong>隐式强转为无符号数</strong>且比特不变。<code>-1</code>（<code>0xFFFFFFFF</code>）变为 <strong>4,294,967,295U</strong>，故 <code>4294967295U &lt; 0U</code> 结果为 <strong>0（假）</strong>！</p></div>
+
+    <div class="box warn"><p><strong>常见误区</strong>：<br>
+    1. <strong>混淆硬件回绕与 C 未定义行为（UB）</strong>：硬件按模 2<sup><var>w</var></sup> 截断，但 C/C++ 标准将有符号溢出定义为 UB，编译器会据此删掉 <code>if (x + 1 &lt; x)</code> 这类溢出检查分支。<br>
+    2. <strong>用无符号变量倒序循环或做长度相减</strong>：<code>for (size_t i = n - 1; i &gt;= 0; i--)</code> 是死循环（<code>0 - 1</code> 回绕为 <code>SIZE_MAX</code>）；<code>strlen(a) - strlen(b) &gt; 0</code> 当 <code>a</code> 更短时会因无符号下溢判真，应改写为 <code>strlen(a) &gt; strlen(b)</code>。</p></div>
+  </section>
+
+  <section id="s2">
+    <h2>IEEE 754 浮点数与大模型中的 FP16 / BF16</h2>
+    <p><strong>直觉</strong>：定点数只能覆盖狭小区间；想同时表示宇宙尺度 10<sup>38</sup> 与原子尺度 10<sup>−38</sup>，就必须采用二进制科学计数法。代价是浮点数在实数轴上分布不均：越往两端，相邻可表示数之间的步长（ULP）越宽，大数加上小于半个步长的小数时，小数会被直接“吃掉”。</p>
+
+    <div class="box def"><p><strong>IEEE 754 浮点编码</strong>：<var>w</var> 位浮点数切分为 1 位符号 <var>s</var>、 <var>k</var> 位无符号阶码 <var>exp</var>、 <var>n</var> 位小数尾数 <var>frac</var>。设偏置 <var>Bias</var> = 2<sup><var>k</var>−1</sup> − 1，分三类计算数值：</p></div>
+
+    <div class="math"><var>V</var> = (−1)<sup><var>s</var></sup> × <var>M</var> × 2<sup><var>E</var></sup></div>
+
+    <table>
+      <thead><tr><th>类别</th><th><var>exp</var> 条件</th><th>实际指数 <var>E</var></th><th>有效数 <var>M</var></th><th>核心用途</th></tr></thead>
+      <tbody>
+        <tr><td>规格化数（Normalized）</td><td>0 &lt; <var>exp</var> &lt; 2<sup><var>k</var></sup> − 1</td><td><var>exp</var> − <var>Bias</var></td><td>1 + <var>f</var>（隐含前导 1）</td><td>绝大多数常规实数</td></tr>
+        <tr><td>非规格化数（Denormalized）</td><td><var>exp</var> = 0</td><td>1 − <var>Bias</var></td><td><var>f</var>（无隐含 1）</td><td>±0 及平滑逼近 0 的极小数</td></tr>
+        <tr><td>特殊值（Special）</td><td><var>exp</var> = 2<sup><var>k</var></sup> − 1（全 1）</td><td>—</td><td><var>f</var> = 0 为 ±∞；<var>f</var> ≠ 0 为 NaN</td><td>溢出、除零与非法值</td></tr>
+      </tbody>
+    </table>
+
+    <p>非规格化数的指数取 <code>1 − Bias</code> 而非 <code>−Bias</code>：以 FP32（<var>Bias</var> = 127）为例，最小规格化数为 1.0 × 2<sup>−126</sup>，最大非规格化数为 (1 − 2<sup>−23</sup>) × 2<sup>−126</sup>，恰好相差 2<sup>−149</sup>，实现与 0 的无缝过渡。</p>
+
+    <h3>大模型训练中的 FP32、FP16 与 BF16</h3>
+    <table>
+      <thead><tr><th>格式</th><th>位布局（<var>s</var> / <var>k</var> / <var>n</var>）</th><th><var>Bias</var></th><th>最大有限值</th><th>最小正规格化数</th><th>1.0 处步长（ULP）</th></tr></thead>
+      <tbody>
+        <tr><td>FP32（单精度）</td><td>1 + 8 + 23 = 32</td><td>127</td><td>≈ 3.40 × 10<sup>38</sup></td><td>2<sup>−126</sup> ≈ 1.18 × 10<sup>−38</sup></td><td>2<sup>−23</sup> ≈ 1.19 × 10<sup>−7</sup></td></tr>
+        <tr><td>FP16（半精度）</td><td>1 + 5 + 10 = 16</td><td>15</td><td>65,504</td><td>2<sup>−14</sup> ≈ 6.10 × 10<sup>−5</sup></td><td>2<sup>−10</sup> ≈ 9.77 × 10<sup>−4</sup></td></tr>
+        <tr><td>BF16（脑浮点）</td><td>1 + 8 + 7 = 16</td><td>127</td><td>≈ 3.39 × 10<sup>38</sup></td><td>2<sup>−126</sup> ≈ 1.18 × 10<sup>−38</sup></td><td>2<sup>−7</sup> = 0.0078125</td></tr>
+      </tbody>
+    </table>
+    <p>FP16 仅 5 位阶码，超过 <code>65,504</code> 即上溢为 NaN，常需损失缩放（Loss Scaling）。<strong>BF16 保留了与 FP32 相同的 8 位阶码</strong>，只需将 FP32 高 16 位按向偶数舍入（RNE）截取即可，动态范围与 FP32 一致；虽只有 7 位尾数，但配合<strong>FP32 主权重（Master Weights）</strong>完成参数累加更新，即可兼顾训练吞吐与数值稳定。</p>
+
+    <div class="box ex"><p><strong>例题</strong>　（1）将 <code>13.625</code> 与 <code>-0.15625</code> 转为 FP32、FP16 与 BF16 编码并用 Python <code>struct</code> 拆位验证；（2）给出 FP32、FP16 与 BF16“大数吃小数”算例。</p>
+    <p><strong>解</strong>：（1）13.625 = <code>1101.101</code><sub>2</sub> = <code>1.101101</code><sub>2</sub> × 2<sup>3</sup>，故 <var>s</var> = 0, <var>E</var> = 3, <code>f = 101101000…</code>：</p>
+    <ul>
+      <li><strong>FP32</strong>：<var>exp</var> = 3 + 127 = 130（<code>10000010</code><sub>2</sub>）⇒ <code>0x415A0000</code>。</li>
+      <li><strong>FP16</strong>：<var>exp</var> = 3 + 15 = 18（<code>10010</code><sub>2</sub>）⇒ <code>0x4AD0</code>；<strong>BF16</strong> 截断高 16 位 ⇒ <code>0x415A</code>。</li>
+    </ul>
+    <p>同理 −0.15625 = −<code>0.00101</code><sub>2</sub> = −<code>1.01</code><sub>2</sub> × 2<sup>−3</sup>，故 FP32 为 <code>0xBE200000</code>，FP16 为 <code>0xB100</code>，BF16 为 <code>0xBE20</code>。</p>
+    <p>（2）大数吃小数：FP32 在 2<sup>24</sup> = <code>16777216.0</code> 处 1 ULP = 2.0，<code>16777216.0 + 1.0 == 16777216.0</code>（半个 ULP 向偶数舍入）；FP16 在 2<sup>11</sup> = <code>2048.0</code> 处 1 ULP = 2.0，<code>2048.0 + 1.0 == 2048.0</code>；BF16 在 <code>1.0</code> 处 1 ULP = 2<sup>−7</sup> = <code>0.0078125</code>，故 <code>1.0 + 0.003 == 1.0</code>，小梯度直接被吃掉。</p></div>
+
+<pre><code class="language-python">import struct
+
+def inspect_float(x: float):
+    u32 = struct.unpack('&gt;I', struct.pack('&gt;f', x))[0]
+    u16 = struct.unpack('&gt;H', struct.pack('&gt;e', x))[0]
+    bf16 = (u32 + 0x7FFF + ((u32 &gt;&gt; 16) &amp; 1)) &gt;&gt; 16  # RNE 舍入
+    print(f"x={x:&gt;8} | FP32=0x{u32:08X} (s={u32&gt;&gt;31}, e={(u32&gt;&gt;23)&amp;0xFF}, f=0x{u32&amp;0x7FFFFF:06X}) "
+          f"| FP16=0x{u16:04X} | BF16=0x{bf16:04X}")
+
+for v in [13.625, -0.15625, 0.1]:
+    inspect_float(v)
+# 实测输出：
+# x=  13.625 | FP32=0x415A0000 (s=0, e=130, f=0x5A0000) | FP16=0x4AD0 | BF16=0x415A
+# x=-0.15625 | FP32=0xBE200000 (s=1, e=124, f=0x200000) | FP16=0xB100 | BF16=0xBE20
+# x=     0.1 | FP32=0x3DCCCCCD (s=0, e=123, f=0x4CCCCD) | FP16=0x2E66 | BF16=0x3DCD
+</code></pre>
+
+    <div class="box warn"><p><strong>常见误区</strong>：<br>
+    1. <strong>以为“浮点数能精确表示 0.1”</strong>：十进制 0.1 在二进制下无限循环，FP32 实存 <code>0x3DCCCCCD</code>（≈ <code>0.10000000149</code>），切忌直接用 <code>==</code> 判等。<br>
+    2. <strong>误以为浮点加法满足结合律</strong>：因舍入存在，<code>(-1e8 + 1e8) + 1.0 = 1.0</code>，但 <code>-1e8 + (1e8 + 1.0) = 0.0</code>。并行归约改变累加顺序会产生精度漂移。</p></div>
+  </section>
+
+  <section id="s3">
+    <h2>机器级表示、指令执行与函数调用栈帧</h2>
+    <p><strong>直觉</strong>：CPU 眼里没有 C 语言的“函数”或“局部变量”，只有一片线性字节数组、16 个高速寄存器和一条不断跳动的指令指针 <code>rip</code>。函数能层层调用并原路返回，全靠一块向低地址生长的后进先出内存——<strong>调用栈（Call Stack）</strong>。</p>
+
+    <div class="box def"><p><strong>System V AMD64 ABI 与栈帧（Stack Frame）</strong>：Linux/macOS x86-64 约定，每个活动函数在运行时栈上占用一段连续帧区，存放返回地址、备份的寄存器、溢出局部变量与超额参数。</p></div>
+
+    <h3>寄存器职责与保存归属</h3>
+    <table>
+      <thead><tr><th>寄存器</th><th>主要用途</th><th>保存归属</th><th>协作含义</th></tr></thead>
+      <tbody>
+        <tr><td><code>rax</code></td><td>返回值</td><td>调用者保存</td><td>子函数可自由修改；调用者若需保留旧值须提前备份</td></tr>
+        <tr><td><code>rdi, rsi, rdx, rcx, r8, r9</code></td><td>第 1–6 个整型/指针参数</td><td>调用者保存</td><td>前 6 个实参经寄存器直传，第 7 个起入栈</td></tr>
+        <tr><td><code>r10, r11</code></td><td>临时运算</td><td>调用者保存</td><td>子函数可直接使用</td></tr>
+        <tr><td><code>rbx, rbp, r12–r15</code></td><td>跨调用长期持有的值</td><td>被调用者保存</td><td>子函数若要使用，须在序言压栈并在返回前恢复</td></tr>
+        <tr><td><code>rsp</code></td><td>栈顶指针（指向帧最低地址）</td><td>特殊（被调用者恢复）</td><td><code>ret</code> 后退回调用刚进入时 <code>rsp + 8</code> 的位置</td></tr>
+      </tbody>
+    </table>
+
+    <h3>栈帧布局与 <code>call</code> / <code>ret</code> 动作</h3>
+    <p>x86-64 栈从高地址向低地址生长：<code>push</code> 先执行 <code>rsp -= 8</code> 再写入，<code>pop</code> 先读出再 <code>rsp += 8</code>。执行 <code>call func</code> 时硬件把下一条指令地址（返回地址）压栈并跳转 <code>rip</code>；System V ABI 规定 <code>call</code> 执行<strong>前</strong> <code>rsp</code> 必须 <strong>16 字节对齐</strong>。返回时 <code>ret</code> 弹出 8 字节返回地址写回 <code>rip</code>。</p>
+
+    <div class="box ex"><p><strong>例题</strong>　调用 <code>leaf()</code> 前 <code>rsp = 0x7fffffffe000</code>（16 字节对齐）。执行 <code>call leaf</code> 后，<code>leaf</code> 序言执行 <code>push rbp; mov rbp, rsp; sub rsp, 32</code>。求此时 <code>rsp</code>、<code>rbp</code> 与返回地址所在内存位置。</p>
+    <p><strong>解</strong>：（1）<code>call leaf</code> 压入 8 字节返回地址：<code>rsp = 0x7fffffffdff8</code>（返回地址存于 <code>[0x7fffffffdff8..0x7fffffffdfff]</code>）；（2）<code>push rbp</code>：<code>rsp = 0x7fffffffdff0</code>；（3）<code>mov rbp, rsp</code>：<code>rbp = 0x7fffffffdff0</code>；（4）<code>sub rsp, 32</code>：<code>rsp = 0x7fffffffdfd0</code>（低位 <code>0</code>，仍满足 16 字节对齐）。</p></div>
+
+    <div class="box warn"><p><strong>常见误区：返回局部变量指针（Use-After-Return）</strong></p>
+<pre><code class="language-c">int *bad_func(void) {
+    int local = 42;
+    return &amp;local;  // 错误：local 位于即将释放的栈帧上
+}</code></pre>
+    <p><code>ret</code> 只回退 <code>rsp</code> 而不清零内存，刚返回时解引用甚至可能“碰巧”读到 42；但只要随后再调用任意函数，新栈帧就会立刻覆写该地址，酿成极难复现的内存损坏。</p></div>
+  </section>
+
+  <section id="s4">
+    <h2>存储器层次结构与局部性原理</h2>
+    <p><strong>直觉</strong>：如果整机内存都用 SRAM 寄存器造，会快得惊人却贵如航天器；大容量 DRAM 便宜却慢上 200 倍，SSD 更慢上万倍。解决之道是搭金字塔：把最热的数据留在塔尖，让 95% 以上的访存就地命中。</p>
+
+    <div class="box def"><p><strong>局部性原理（Principle of Locality）</strong>：程序倾向于重复访问刚访问过的数据（<strong>时间局部性</strong>），或访问与最近地址紧邻的数据（<strong>空间局部性</strong>）。</p></div>
+
+    <table>
+      <thead><tr><th>存储层级</th><th>介质</th><th>典型容量</th><th>访问延迟</th><th>1 周期 = 1 秒类比</th></tr></thead>
+      <tbody>
+        <tr><td>寄存器</td><td>触发器</td><td>数百字节</td><td>~0.3 ns（1 周期）</td><td>1 秒</td></tr>
+        <tr><td>L1 缓存</td><td>SRAM</td><td>32–64 KiB / 核</td><td>~1 ns（~4 周期）</td><td>4 秒</td></tr>
+        <tr><td>L2 缓存</td><td>SRAM</td><td>256 KiB–2 MiB / 核</td><td>~4 ns（~12–14 周期）</td><td>13 秒</td></tr>
+        <tr><td>L3 缓存</td><td>SRAM</td><td>8–64 MiB（共享）</td><td>~15 ns（~45 周期）</td><td>45 秒</td></tr>
+        <tr><td>主存</td><td>DRAM</td><td>16–256 GiB</td><td>~70–100 ns（~200+ 周期）</td><td>约 3.5 分钟</td></tr>
+        <tr><td>NVMe SSD</td><td>NAND Flash</td><td>1–8 TB</td><td>~20–100 μs</td><td>约 1–3 天</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box thm"><p><strong>平均访存时间公式</strong>：设高速层命中率 <var>h</var>、延迟 <var>t</var><sub>1</sub>，缺失访问下层延迟 <var>t</var><sub>2</sub>，则平均延迟 <var>T</var><sub>avg</sub> = <var>t</var><sub>1</sub> + (1 − <var>h</var>) · <var>t</var><sub>2</sub>。</p></div>
+
+    <div class="box ex"><p><strong>例题</strong>　设 L1 延迟 4 周期、DRAM 延迟 200 周期，比较命中率 99% 与 80% 时的平均访存延迟。</p>
+    <p><strong>解</strong>：99% 命中时 <var>T</var><sub>avg</sub> = 4 + 0.01 × 200 = <strong>6 周期</strong>；80% 命中时 <var>T</var><sub>avg</sub> = 4 + 0.20 × 200 = <strong>44 周期</strong>。命中率仅跌落 19 个百分点，访存平均耗时却暴增 <strong>7.3 倍</strong>。因此按行遍历数组（步长 1，空间局部性好）远快于按列遍历。</p></div>
+
+    <div class="box warn"><p><strong>常见误区：唯大 O 复杂度论</strong><br>
+    链表与连续数组（<code>std::vector</code>）遍历同为 <var>O</var>(<var>n</var>)，但百万规模下数组往往快 <strong>10–50 倍</strong>：数组紧邻排列可触发硬件预取且一次 64 B 块命中 8 个元素，而链表节点散落堆中，每次 <code>node-&gt;next</code> 都可能陷入 200 周期的 DRAM 指针追逐（Pointer Chasing）。</p></div>
+  </section>
+
+  <section id="s5">
+    <h2>高速缓存（Cache）映射与命中率手算</h2>
+    <p><strong>直觉</strong>：Cache 被划成 <var>S</var> 个“抽屉（Set）”，每个抽屉有 <var>E</var> 个“槽位（Line）”，每槽存连续 <var>B</var> 字节的数据块（Block）。物理地址的高中低三段比特，正好扮演<strong>“核对标签（Tag） | 选哪个抽屉（Index） | 拿块内第几个字节（Offset）”</strong>。</p>
+
+    <div class="box def"><p><strong>Cache 四元组 (<var>S</var>, <var>E</var>, <var>B</var>, <var>m</var>)</strong>：共 <var>S</var> = 2<sup><var>s</var></sup> 组，每组 <var>E</var> 行，每块 <var>B</var> = 2<sup><var>b</var></sup> 字节，地址总宽 <var>m</var> 位，总数据容量 <var>C</var> = <var>S</var> × <var>E</var> × <var>B</var>。</p></div>
+
+    <div class="math"><var>m</var> 位地址 = [ Tag (<var>t</var> = <var>m</var> − <var>s</var> − <var>b</var> 位) &nbsp;|&nbsp; Set Index (<var>s</var> = log<sub>2</sub><var>S</var> 位) &nbsp;|&nbsp; Block Offset (<var>b</var> = log<sub>2</sub><var>B</var> 位) ]</div>
+
+    <p>按每组行数分为<strong>直接映射（<var>E</var> = 1）</strong>、<strong><var>E</var>-路组相联</strong>（主流，组内按 <strong>LRU</strong> 替换）与<strong>全相联（<var>S</var> = 1）</strong>。缓存缺失按 <strong>3C 模型</strong>归因：<strong>强制/冷缺失（Compulsory）</strong>、<strong>容量缺失（Capacity）</strong>（工作集 &gt; <var>C</var>）与<strong>冲突缺失（Conflict）</strong>（同组竞争超过 <var>E</var> 路）。</p>
+
+    <div class="box ex"><p><strong>例题（2-路组相联 64 B 块逐步手算）</strong>　设 16 位物理地址系统配备 <strong>2-路组相联 Cache（<var>E</var> = 2）</strong>，块大小 <var>B</var> = 64 B，<var>S</var> = 4 组（总容量 512 B），LRU 替换且初始全空。依次访问：<code>0x0100, 0x0120, 0x0200, 0x0140, 0x0104, 0x0300, 0x0208, 0x0150</code>，逐步手算并求命中率。</p>
+    <p><strong>解</strong>：<var>b</var> = log<sub>2</sub>64 = 6 位（bit[5:0]，<code>addr &amp; 0x3F</code>）；<var>s</var> = log<sub>2</sub>4 = 2 位（bit[7:6]，<code>(addr &gt;&gt; 6) &amp; 3</code>）；<var>t</var> = 8 位（bit[15:8]，高两位十六进制）。</p>
+    <table>
+      <thead><tr><th>步</th><th>地址</th><th>Tag</th><th>Set</th><th>Offset</th><th>结果</th><th>驱逐</th><th>Set 0（MRU→LRU）</th><th>Set 1</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td><code>0x0100</code></td><td><code>0x01</code></td><td>0</td><td><code>0x00</code></td><td><strong>Miss</strong>（冷）</td><td>—</td><td>[<code>0x01</code>]</td><td>[]</td></tr>
+        <tr><td>2</td><td><code>0x0120</code></td><td><code>0x01</code></td><td>0</td><td><code>0x20</code></td><td><strong>Hit</strong></td><td>—</td><td>[<code>0x01</code>]</td><td>[]</td></tr>
+        <tr><td>3</td><td><code>0x0200</code></td><td><code>0x02</code></td><td>0</td><td><code>0x00</code></td><td><strong>Miss</strong>（冷）</td><td>—</td><td>[<code>0x02</code>, <code>0x01</code>]</td><td>[]</td></tr>
+        <tr><td>4</td><td><code>0x0140</code></td><td><code>0x01</code></td><td>1</td><td><code>0x00</code></td><td><strong>Miss</strong>（冷）</td><td>—</td><td>[<code>0x02</code>, <code>0x01</code>]</td><td>[<code>0x01</code>]</td></tr>
+        <tr><td>5</td><td><code>0x0104</code></td><td><code>0x01</code></td><td>0</td><td><code>0x04</code></td><td><strong>Hit</strong></td><td>—</td><td>[<code>0x01</code>, <code>0x02</code>]（刷新）</td><td>[<code>0x01</code>]</td></tr>
+        <tr><td>6</td><td><code>0x0300</code></td><td><code>0x03</code></td><td>0</td><td><code>0x00</code></td><td><strong>Miss</strong>（冲突）</td><td><code>0x02</code></td><td>[<code>0x03</code>, <code>0x01</code>]</td><td>[<code>0x01</code>]</td></tr>
+        <tr><td>7</td><td><code>0x0208</code></td><td><code>0x02</code></td><td>0</td><td><code>0x08</code></td><td><strong>Miss</strong>（冲突）</td><td><code>0x01</code></td><td>[<code>0x02</code>, <code>0x03</code>]</td><td>[<code>0x01</code>]</td></tr>
+        <tr><td>8</td><td><code>0x0150</code></td><td><code>0x01</code></td><td>1</td><td><code>0x10</code></td><td><strong>Hit</strong></td><td>—</td><td>[<code>0x02</code>, <code>0x03</code>]</td><td>[<code>0x01</code>]</td></tr>
+      </tbody>
+    </table>
+    <p>第 5 步命中把 <code>0x01</code> 移至 MRU，使第 6 步淘汰 <code>0x02</code>。共 <strong>命中 3 次、缺失 5 次，命中率 37.5%</strong>。</p></div>
+
+<pre><code class="language-python">class SetAssocCache:
+    def __init__(self, S: int, E: int, B: int):
+        self.S, self.E, self.B = S, E, B
+        self.b_bits = (B - 1).bit_length()
+        self.s_bits = (S - 1).bit_length()
+        self.sets = [[] for _ in range(S)]
+        self.time = self.hits = self.misses = 0
+
+    def access(self, addr: int):
+        self.time += 1
+        set_idx = (addr &gt;&gt; self.b_bits) &amp; (self.S - 1)
+        tag = addr &gt;&gt; (self.b_bits + self.s_bits)
+        lines = self.sets[set_idx]
+        for i, (t, _) in enumerate(lines):
+            if t == tag:
+                lines[i] = (tag, self.time)
+                self.hits += 1
+                return True, set_idx, tag, None
+        self.misses += 1
+        evicted = None
+        if len(lines) &lt; self.E:
+            lines.append((tag, self.time))
+        else:
+            lru_i = min(range(len(lines)), key=lambda idx: lines[idx][1])
+            evicted = lines[lru_i][0]
+            lines[lru_i] = (tag, self.time)
+        return False, set_idx, tag, evicted
+
+cache = SetAssocCache(S=4, E=2, B=64)
+seq = [0x0100, 0x0120, 0x0200, 0x0140, 0x0104, 0x0300, 0x0208, 0x0150]
+for a in seq:
+    hit, sidx, tag, ev = cache.access(a)
+    print(f"0x{a:04X}: Set={sidx} Tag=0x{tag:02X} -&gt; {'HIT ' if hit else 'MISS'}"
+          + (f" (evict 0x{ev:02X})" if ev is not None else ""))
+print(f"Hit rate = {cache.hits}/{len(seq)} = {cache.hits/len(seq)*100:.1f}%")
+</code></pre>
+
+    <div class="box warn"><p><strong>常见误区：以为 Set Index 在高位，或忽略 2 的幂步长引发的冲突抖动</strong><br>
+    Set Index 位于地址<strong>中间位</strong>才能让连续块依次轮询所有组，充分铺开空间局部性；但也导致步长为 <code>S × B</code> 整数倍的数组元素会精准撞进同一组，在低路数下引发剧烈抖动。</p></div>
+  </section>
+
+  <section id="s6">
+    <h2>缓存友好的高性能代码：矩阵乘法循环重排与分块</h2>
+    <p><strong>直觉</strong>：矩阵乘法 <code>C += A * B</code> 无论怎么重排 <code>i, j, k</code> 顺序，算术运算次数都是 <var>N</var><sup>3</sup>，但实测耗时可相差 10 倍以上——真正决定速度的是内存子系统能否跟上运算单元。</p>
+
+    <div class="box def"><p><strong>步长（Stride）与分块（Loop Tiling）</strong>：按行优先存储的 <code>double M[N][N]</code>（8 B/元素，64 B 块装 8 个），内层下标差 1 为<strong>步长-1</strong>（每 8 次仅缺失 1 次）；跨行下标差 <var>N</var> 为<strong>步长-<var>N</var></strong>（大矩阵下近乎次次缺失）。分块通过切出 <var>b</var> × <var>b</var> 子块使工作集常驻 L1，同时榨干时间与空间局部性。</p></div>
+
+    <h3><code>ijk</code> vs <code>ikj</code> 步长分析</h3>
+    <table>
+      <thead><tr><th>循环顺序</th><th>最内层循环体</th><th><code>A</code> 访问模式</th><th><code>B</code> 访问模式</th><th><code>C</code> 访问模式</th><th>每次内层迭代近似缺失数</th></tr></thead>
+      <tbody>
+        <tr><td><code>ijk</code>（内层 <code>k</code>）</td><td><code>sum += A[i][k] * B[k][j]</code></td><td>步长 1（0.125 miss）</td><td><strong>步长 <var>N</var>（1.0 miss）</strong></td><td>寄存器累加（0）</td><td><strong>1.125 次</strong></td></tr>
+        <tr><td><code>ikj</code>（内层 <code>j</code>）</td><td><code>C[i][j] += r * B[k][j]</code></td><td>寄存器保持（0）</td><td>步长 1（0.125 miss）</td><td>步长 1（0.125 miss）</td><td><strong>0.25 次</strong></td></tr>
+      </tbody>
+    </table>
+    <p>进一步采用分块（Tiling），令三个 <var>b</var> × <var>b</var> 子块总体积满足 L1 容量约束：</p>
+    <div class="math">3 × <var>b</var><sup>2</sup> × sizeof(double) ≤ <var>C</var><sub>L1</sub></div>
+    <p>缺失次数可从 <var>O</var>(<var>N</var><sup>3</sup> / 8) 进一步降至 <var>O</var>(<var>N</var><sup>3</sup> / (8<var>b</var>))。</p>
+
+    <div class="box ex"><p><strong>例题（Python 缓存模拟实验）</strong>　在 4 KiB、4-路组相联、64 B 块（<var>S</var> = 16, <var>E</var> = 4, <var>B</var> = 64）LRU 缓存上，对比 <var>N</var> = 32 双精度矩阵（总数据 24 KiB）在 <code>ijk</code>、<code>ikj</code> 与分块 <code>tiled</code>（<var>b</var> = 8，三子块共 1.5 KiB &lt; 4 KiB）下的实测缺失次数。</p>
+    <p><strong>解</strong>：Python 模拟实测结果如下：</p>
+    <ul>
+      <li><code>ijk</code>：总访存 67,584 次，缺失 <strong>35,080 次</strong>（缺失率 <strong>51.91%</strong>）</li>
+      <li><code>ikj</code>：总访存 66,560 次，缺失 <strong>4,352 次</strong>（缺失率 <strong>6.54%</strong>，缺失仅为 <code>ijk</code> 的 1/8）</li>
+      <li><code>tiled (b=8)</code>：总访存 69,632 次，缺失 <strong>1,260 次</strong>（缺失率 <strong>1.81%</strong>，比 <code>ijk</code> 下降 <strong>27.8 倍</strong>！）</li>
+    </ul></div>
+
+<pre><code class="language-python">def sim_matmul(N: int, order: str, bsize: int = 8):
+    baseA, baseB, baseC = 0x000000, 0x100000, 0x200000
+    c = SetAssocCache(S=16, E=4, B=64)  # 4 KiB 4-路组相联 LRU
+    if order == "ijk":
+        for i in range(N):
+            for j in range(N):
+                c.access(baseC + (i * N + j) * 8)
+                for k in range(N):
+                    c.access(baseA + (i * N + k) * 8)
+                    c.access(baseB + (k * N + j) * 8)
+                c.access(baseC + (i * N + j) * 8)
+    elif order == "ikj":
+        for i in range(N):
+            for k in range(N):
+                c.access(baseA + (i * N + k) * 8)
+                for j in range(N):
+                    c.access(baseB + (k * N + j) * 8)
+                    c.access(baseC + (i * N + j) * 8)
+    elif order == "tiled":
+        for ii in range(0, N, bsize):
+            for kk in range(0, N, bsize):
+                for jj in range(0, N, bsize):
+                    for i in range(ii, min(ii + bsize, N)):
+                        for k in range(kk, min(kk + bsize, N)):
+                            c.access(baseA + (i * N + k) * 8)
+                            for j in range(jj, min(jj + bsize, N)):
+                                c.access(baseB + (k * N + j) * 8)
+                                c.access(baseC + (i * N + j) * 8)
+    tot = c.hits + c.misses
+    return tot, c.misses, c.misses / tot * 100
+
+for mode in ["ijk", "ikj", "tiled"]:
+    tot, m, mr = sim_matmul(32, mode, bsize=8)
+    print(f"{mode:5s}: accesses={tot}, misses={m}, miss_rate={mr:.2f}%")
+</code></pre>
+
+    <div class="box warn"><p><strong>常见误区：分块 <var>b</var> 越大越好</strong><br>
+    若 3<var>b</var><sup>2</sup> × 8 B 超过 L1 容量（如设 <var>b</var> = 128 需 384 KiB），子块内部便会不断发生容量缺失使优化失效；若 <var>b</var> 过小（如 <var>b</var> = 2），外层循环控制开销又会拖慢执行。</p></div>
+  </section>
+
+  <section id="s7">
+    <h2>虚拟内存、多级页表与写时复制</h2>
+    <p><strong>直觉</strong>：如果程序直接读写物理内存，一个进程崩溃就能写坏内核或邻进程数据。操作系统与 CPU 的 MMU 联手编织了<strong>虚拟内存</strong>幻象：每个进程以为自己独享从 0 开始的完整地址空间，MMU 在硬件层面悄悄把“虚拟门牌号”翻译成真正的“物理门牌号”。</p>
+
+    <div class="box def"><p><strong>分页地址翻译</strong>：虚拟与物理内存按固定大小划分为<strong>页（Page）</strong>（通常 4 KiB = 2<sup>12</sup> B）。低 <var>p</var> 位为<strong>页内偏移（VPO = PPO）</strong>，直接保留；高位为<strong>虚拟页号（VPN）</strong>，经页表映射为<strong>物理页号（PPN）</strong>，拼出物理地址 PA = (PPN ≪ <var>p</var>) | VPO。</p></div>
+
+    <h3>多级页表与 TLB 加速</h3>
+    <p>48 位虚拟地址、4 KiB 页、8 B 页表项下，单级扁平页表每个进程就要占 2<sup>36</sup> × 8 B = <strong>512 GiB</strong>。采用 <strong>4 级页表（9 + 9 + 9 + 9 + 12 位）</strong>后，未使用的空白虚拟区域上级页目录项标为无效，下层子页表压根不分配，把几百 GiB 压缩到几十 KiB。</p>
+    <p>为避免每次访存都要先走 4 遍内存查页表，MMU 内置了高速硬件快表 <strong>TLB</strong> 缓存 <code>VPN → PPN</code> 映射。其有效访存时间（EMAT）为：</p>
+    <div class="math"><var>EMAT</var> = <var>h</var><sub>TLB</sub> × (<var>t</var><sub>TLB</sub> + <var>t</var><sub>mem</sub>) + (1 − <var>h</var><sub>TLB</sub>) × (<var>t</var><sub>TLB</sub> + <var>L</var> · <var>t</var><sub>mem</sub> + <var>t</var><sub>mem</sub>)</div>
+
+    <div class="box ex"><p><strong>例题（4 KiB 页地址翻译与 EMAT）</strong>　（1）在 32 位二级页表系统（<code>10 + 10 + 12</code>，4 KiB 页）中，已知 <code>VA = 0x00403A2C</code> 查表得到 <code>PPN = 0x12F8A</code>，拆解 <code>VA</code> 并求物理地址 <code>PA</code>；（2）在 4 级页表（<var>L</var> = 4）下，若 TLB 查找 1 周期、DRAM 访问 200 周期、TLB 命中率 99%，求 EMAT。</p>
+    <p><strong>解</strong>：（1）4 KiB 页偏移占 12 位（十六进制末 3 位）：<code>VPO = 0xA2C</code>；<code>VPN = 0x00403</code>，拆出 <code>VPN1 = 1</code>、<code>VPN2 = 3</code>；拼接得 <code>PA = (0x12F8A &lt;&lt; 12) | 0xA2C</code> = <strong><code>0x12F8AA2C</code></strong>。</p>
+    <p>（2）<var>EMAT</var> = 0.99 × (1 + 200) + 0.01 × (1 + 4 × 200 + 200) = 198.99 + 10.01 = <strong>209.00 周期</strong>（4 级查表仅增加不到 4.5% 开销）。</p></div>
+
+    <h3><code>fork()</code> 与写时复制（Copy-on-Write, COW）</h3>
+    <p><code>fork()</code> 创建子进程时不立即拷贝全部物理页，而是让父子进程共享同一批物理页框，同时将双方页表项均标为<strong>只读（W = 0）</strong>并标记 COW。只要只读便零拷贝共享；一旦任一方尝试写入，MMU 触发缺页异常（Page Fault），内核才分配 1 个新 4 KiB 物理页、复制数据、将该方映射改为可写（W = 1）后恢复指令执行。</p>
+
+    <div class="box warn"><p><strong>常见误区：混淆“缺页异常（Page Fault）”与“段错误（SIGSEGV）”</strong><br>
+    Page Fault 是正常的软硬件协作机制（包括延迟分配、COW 复制、磁盘换入），内核修好页表后会重新执行原指令。只有当缺页地址不在合法 VMA 区间或确实越权（如写只读代码段）时，内核才会发送 <code>SIGSEGV</code> 终止进程。</p></div>
+  </section>
+
+  <section id="s8">
+    <h2>并发控制与原子性</h2>
+    <p><strong>直觉</strong>：两个线程同时执行 <code>count++</code>，就像两个厨师先各自看一眼盐罐剩 1 勺，再各自加 1 勺写回成 2 勺——本该变成 3 勺，却白白丢失了一次更新。高级语言里的一行代码，在 CPU 眼里是多条可被打断的微操作。</p>
+
+    <div class="box def"><p><strong>原子性（Atomicity）与临界区（Critical Section）</strong>：若一个操作对其他并发执行流而言“要么未发生，要么已全部生效”，绝不暴露中间状态，称为<strong>原子的</strong>；访问共享状态且须互斥执行的代码段称为<strong>临界区</strong>。</p></div>
+
+    <h3><code>count++</code> 丢失更新的指令交错时序</h3>
+    <p><code>count++</code> 在加载/存储架构下拆为 <code>LOAD</code>、<code>ADD</code>、<code>STORE</code> 三步。下表展示初始 <code>count = 0</code> 时两线程交错导致丢更新的全过程：</p>
+    <table>
+      <thead><tr><th>时刻</th><th>线程 T1</th><th>T1 私有 <code>reg</code></th><th>线程 T2</th><th>T2 私有 <code>reg</code></th><th>内存 <code>count</code></th></tr></thead>
+      <tbody>
+        <tr><td><var>t</var><sub>1</sub></td><td><code>LOAD reg, [count]</code></td><td>0</td><td>—</td><td>—</td><td>0</td></tr>
+        <tr><td><var>t</var><sub>2</sub></td><td>（被切出）</td><td>0</td><td><code>LOAD reg, [count]</code></td><td>0</td><td>0</td></tr>
+        <tr><td><var>t</var><sub>3</sub></td><td>—</td><td>0</td><td><code>ADD reg, 1</code></td><td>1</td><td>0</td></tr>
+        <tr><td><var>t</var><sub>4</sub></td><td><code>ADD reg, 1</code></td><td>1</td><td><code>STORE [count], reg</code></td><td>1</td><td>1</td></tr>
+        <tr><td><var>t</var><sub>5</sub></td><td><code>STORE [count], reg</code></td><td>1</td><td>—</td><td>1</td><td><strong>1（预期 2！）</strong></td></tr>
+      </tbody>
+    </table>
+
+    <h3>互斥锁 vs 硬件原子操作</h3>
+    <table>
+      <thead><tr><th>原语</th><th>底层机制</th><th>适用场景</th><th>开销特点</th></tr></thead>
+      <tbody>
+        <tr><td><strong>互斥锁（Mutex）</strong></td><td>用户态原子标志 + 内核休眠队列（如 <code>futex</code>）</td><td>多变量、复杂数据结构的多行临界区</td><td>无竞争极快；激烈竞争时休眠让出 CPU</td></tr>
+        <tr><td><strong>原子指令</strong>（<code>LOCK XADD</code> / CAS）</td><td>MESI 缓存行独占或总线锁，单指令完成 RMW</td><td>单字计数器、标志位、无锁队列指针</td><td>无锁且不进内核，快于 Mutex 1–2 个数量级</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box ex"><p><strong>例题（Python 并发竞争与互斥锁对照）</strong>　4 个线程各执行 1,000 次读-改-写（预期 <code>4000</code>），在读后、写前插入 <code>time.sleep(0)</code> 模拟调度打断，对比无锁与 <code>threading.Lock()</code> 的结果。</p>
+    <p><strong>解</strong>：运行下方脚本，某次无锁实测仅得 <code>1084</code>（丢失 <strong>2,916 次更新</strong>），而加锁版本恒定输出 <strong>4000</strong>。</p></div>
+
+<pre><code class="language-python">import threading, time
+
+def run_race(n_threads=4, iters=1000, use_lock=False):
+    count = 0
+    lock = threading.Lock()
+    def worker():
+        nonlocal count
+        for _ in range(iters):
+            if use_lock:
+                with lock:
+                    tmp = count
+                    time.sleep(0)
+                    count = tmp + 1
+            else:
+                tmp = count
+                time.sleep(0)  # 模拟 LOAD 后、STORE 前发生线程切换
+                count = tmp + 1
+    threads = [threading.Thread(target=worker) for _ in range(n_threads)]
+    for t in threads: t.start()
+    for t in threads: t.join()
+    return count
+
+print("无锁竞争:", run_race(use_lock=False))  # 某次实测: 1084 (预期 4000)
+print("加锁互斥:", run_race(use_lock=True))   # 恒定输出: 4000
+</code></pre>
+
+    <div class="box warn"><p><strong>常见误区：迷信 Python GIL 或 C 的 <code>volatile</code> 能保证线程安全</strong><br>
+    Python 的 GIL 只保护单条字节码不并行，<code>count += 1</code> 仍由多条字节码组成，GIL 会在其间切换导致丢更新；C/C++ 的 <code>volatile</code> 只禁止编译器缓存或消除读写，不提供任何原子性与内存序保障，并发写必须使用 <code>std::atomic</code> 或互斥锁。</p></div>
+  </section>
+
+  <section id="exercises">
+    <h2>习题与解答</h2>
+    <div class="exercises"><ol>
+      <li><strong>（8 位补码与溢出）</strong>设 8 位有符号数 <var>x</var> = −85，<var>y</var> = −60。写出两者的 8 位补码十六进制，求 8 位补码加法截断结果（十六进制与十进制）并判断溢出。
+        <details class="sol"><summary>查看解答</summary>
+        <p>−85 = <code>1010 1011</code><sub>2</sub> = <code>0xAB</code>；−60 = <code>1100 0100</code><sub>2</sub> = <code>0xC4</code>。相加 <code>0xAB + 0xC4 = 0x16F</code>，截断低 8 位为 <strong><code>0x6F</code></strong>（<code>0110 1111</code><sub>2</sub>），解释为 <strong>+111</strong>。两负数相加得正数，发生<strong>负溢出</strong>。</p></details></li>
+
+      <li><strong>（隐式无符号转换）</strong>32 位 <code>int</code> 平台上，<code>int a = -10; unsigned int b = 5;</code>。求 <code>a &lt; b</code> 与 <code>a + b</code> 按无符号十进制打印的结果。
+        <details class="sol"><summary>查看解答</summary>
+        <p><code>a</code> 被转为 <code>unsigned int</code>：2<sup>32</sup> − 10 = <code>4,294,967,286</code>（<code>0xFFFFFFF6</code>）。因此 <code>a &lt; b</code> 为 <strong>0（假）</strong>，<code>a + b</code> 无符号值为 <strong>4,294,967,291</strong>（<code>0xFFFFFFFB</code>）。</p></details></li>
+
+      <li><strong>（IEEE 754、BF16 与非规格化极限）</strong>将 <code>-6.75</code> 编为 FP32 与 BF16 十六进制；并求 FP16（1+5+10，Bias=15）中最小正非规格化数与最大非规格化数。
+        <details class="sol"><summary>查看解答</summary>
+        <p>−6.75 = −<code>1.1011</code><sub>2</sub> × 2<sup>2</sup> ⇒ <var>s</var>=1, <var>E</var>=2, FP32 阶码 129，尾数 <code>10110…</code>，得 FP32 = <strong><code>0xC0D80000</code></strong>，BF16 = <strong><code>0xC0D8</code></strong>。</p>
+        <p>FP16 非规格化数 <var>E</var> = 1 − 15 = −14：最小正非规格化数为 2<sup>−10</sup> × 2<sup>−14</sup> = <strong>2<sup>−24</sup> ≈ 5.9605 × 10<sup>−8</sup></strong>；最大非规格化数为 (1 − 2<sup>−10</sup>) × 2<sup>−14</sup> = <strong>1023 × 2<sup>−24</sup> ≈ 6.0976 × 10<sup>−5</sup></strong>。</p></details></li>
+
+      <li><strong>（ABI 参数传递与栈对齐）</strong>x86-64 System V 下调用 <code>f(1,2,3,4,5,6,7,8)</code> 时参数放哪？若 <code>call f</code> 前 <code>rsp = 0x7fffffffdf00</code>，进入后执行 <code>push rbp; sub rsp, 24</code>，此时 <code>rsp</code> 为多少？能否直接再 <code>call g()</code>？
+        <details class="sol"><summary>查看解答</summary>
+        <p>前 6 个放入 <code>rdi, rsi, rdx, rcx, r8, r9</code>；<code>8, 7</code> 依次压栈。<code>call f</code> 后 <code>0x7fffffffdef8</code>，<code>push rbp</code> 后 <code>0x7fffffffdef0</code>，<code>sub rsp, 24</code> 后为 <strong><code>0x7fffffffded8</code></strong>（模 16 余 8），<strong>不满足</strong> 16 字节对齐，不能直接 <code>call g()</code>。</p></details></li>
+
+      <li><strong>（局部性与数组遍历）</strong><code>1024 × 1024</code> 的 <code>double</code>（8 B）矩阵按行优先存储，Cache 块 64 B、L1 容量 32 KiB（单行 8 KiB）。按行与按列各遍历一次分别约产生多少次缓存缺失？
+        <details class="sol"><summary>查看解答</summary>
+        <p>总计 1,048,576 个元素，每 64 B 块装 8 个。按行遍历缺失 1,048,576 / 8 = <strong>131,072 次</strong>（12.5%）；按列遍历相邻元素跨 8 KiB，扫一列跨 8 MiB 远超 32 KiB L1，几乎次次缺失，约 <strong>1,048,576 次</strong>（100%）。</p></details></li>
+
+      <li><strong>（Cache 拆位手算）</strong>32 位物理地址配 32 KiB、4-路组相联 Cache，块 <var>B</var> = 64 B。求组数 <var>S</var>、各字段位数，并拆解 <code>0x804012AC</code>。
+        <details class="sol"><summary>查看解答</summary>
+        <p>共 32 KiB / 64 B = 512 行，组数 <var>S</var> = 512 / 4 = <strong>128</strong>（2<sup>7</sup>）。Offset <var>b</var> = 6 位，Index <var>s</var> = 7 位，Tag <var>t</var> = 19 位。对 <code>0x804012AC</code>：<strong>Offset = <code>0x2C</code>（44）</strong>，<strong>Set = <code>0x4A</code>（74）</strong>，<strong>Tag = <code>0x40200</code>（262,656）</strong>。</p></details></li>
+
+      <li><strong>（二级页表空间与翻译）</strong>32 位虚存、4 KiB 页、每项 4 B：（1）单级页表每进程占多少 MiB？（2）<code>10+10+12</code> 二级页表下若进程仅用连续 8 MiB 空间，共需多少 KiB 页表？（3）若 <code>VA = 0x008057F0</code> 查得 <code>PPN = 0x3B102</code>，求 <code>PA</code>。
+        <details class="sol"><summary>查看解答</summary>
+        <p>（1）2<sup>20</sup> × 4 B = <strong>4 MiB</strong>；（2）1 张一级目录（4 KiB）+ 2 张覆盖各 4 MiB 的二级子表（8 KiB）= <strong>12 KiB</strong>；（3）<code>PA = (0x3B102 &lt;&lt; 12) | 0x7F0</code> = <strong><code>0x3B1027F0</code></strong>。</p></details></li>
+
+      <li><strong>（COW 新分配内存）</strong>父进程有 16 MiB 可写堆（4 KiB 页），<code>fork()</code> 后子进程随机写入 100 个不同页面各 1 字节会新分配多少物理内存？若全写入同一页呢？
+        <details class="sol"><summary>查看解答</summary>
+        <p>写入 100 个不同页面触发 100 次整页复制，新分配 100 × 4 KiB = <strong>400 KiB（409,600 B）</strong>；全写在同一页仅首次触发复制，新分配 <strong>4 KiB（4,096 B）</strong>。</p></details></li>
+
+      <li><strong>（并发交错构造）</strong>初值 <code>x = 0</code>，T1 执行两轮 <code>x = x + 1</code>（<code>L1,A1,S1</code> 与 <code>L1',A1',S1'</code>），T2 执行一轮（<code>L2,A2,S2</code>）。构造一个合法交错序列使最终 <code>x = 1</code>。
+        <details class="sol"><summary>查看解答</summary>
+        <p>序列：<code>T2: L2</code>（读到 0 并挂起）→ <code>T1: L1 → A1 → S1</code>（<code>x</code> 变 1）→ <code>T1: L1' → A1' → S1'</code>（<code>x</code> 变 2）→ <code>T2: A2 → S2</code>（用旧值 0 算出 1 覆写内存）。最终 <strong><code>x = 1</code></strong>。</p></details></li>
+    </ol></div>
+  </section>
+
+  <section id="reading">
+    <h2>延伸阅读</h2>
+    <ul class="reading-list">
+      <li><a href="https://csapp.cs.cmu.edu/" target="_blank" rel="noopener">CS:APP（深入理解计算机系统）官网 · Randal E. Bryant &amp; David R. O’Hallaron</a> — 本讲义核心蓝本，强烈建议亲手完成 Data Lab、Bomb Lab、Attack Lab 与 Cache Lab。</li>
+      <li><a href="https://pages.cs.wisc.edu/~remzi/OSTEP/" target="_blank" rel="noopener">Operating Systems: Three Easy Pieces (OSTEP) 免费完整教材</a> — 深入剖析虚拟内存（分页、TLB、COW）与并发控制（锁、条件变量、信号量）。</li>
+      <li><a href="https://ocw.mit.edu/courses/6-004-computation-structures-spring-2017/" target="_blank" rel="noopener">MIT 6.004 Computation Structures (OCW)</a> — 从逻辑门到流水线处理器、Cache 与虚拟内存的硬件全链路公开课。</li>
+      <li><a href="https://jyywiki.cn/OS/2024/" target="_blank" rel="noopener">南京大学《操作系统：设计与实现》（蒋炎岩）</a> — 中文系统课程标杆，将汇编、状态机视角、并发与虚拟化讲得极为透彻。</li>
+    </ul>
+  </section>
+
+  <div class="summary-card"><h2>本讲要点</h2><ul>
+    <li><strong>编码与溢出</strong>：补码赋予最高位 −2<sup><var>w</var>−1</sup> 权重实现加减统一，但存在 −<var>TMin</var> = <var>TMin</var> 奇点与 C 隐式无符号转换陷阱。</li>
+    <li><strong>浮点精度取舍</strong>：IEEE 754 会发生大数吃小数；大模型用 BF16 保住 FP32 的 8 位动态范围，并以 FP32 主权重兜底精度更新。</li>
+    <li><strong>栈帧与局部性</strong>：<code>call</code>/<code>ret</code> 与 ABI 约定支撑函数抽象；Cache 分级与空间/时间局部性决定算法真机吞吐，循环重排与分块可降缺失一个数量级以上。</li>
+    <li><strong>虚拟化与原子性</strong>：多级页表 + TLB + COW 构造隔离的进程空间；并发读-改-写必须用互斥锁或硬件原子指令守护。</li>
+  </ul></div>
+
+  <div class="pager"><a href="/notes/">← 全部讲义</a><a href="/core/#course-arch">在学习路线中查看这门课 →</a></div>
+</main>
+<footer>拾光 · 计算机科学学习资料</footer>
+</body>
+</html>

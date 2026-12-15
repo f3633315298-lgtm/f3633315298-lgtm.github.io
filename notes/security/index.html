@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="zh-CN" data-sky="article">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>信息安全与密码学基础 · 完整讲义 · 拾光</title>
+<meta name="description" content="系统梳理威胁模型、对称加密与 AEAD、哈希与 HMAC、数论与 RSA/DH、数字签名与 TLS 1.3、口令与侧信道防御、内存与 Web 安全原理及 ε-差分隐私的完整本科核心讲义。">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/notes/notes.css">
+<link rel="stylesheet" href="/assets/celestial.css">
+</head>
+<body>
+<header><nav><a href="/">拾光</a><a href="/path/">登神之路</a><a href="/notes/">完整讲义</a><a href="/roadmap/">四年学习地图</a><a href="/core/sequence/">课程指南</a></nav></header>
+<main class="notes">
+  <p class="crumb">拾光讲义 · 系统与安全核心</p>
+  <h1>信息安全与密码学基础</h1>
+  <p class="lead">安全工程始于明确“对抗谁、保护什么”，再用密码学归约与系统隔离把攻击面压缩到可验证的边界之内。</p>
+  <p class="meta"><span><b>先修</b>　离散数学、概率论、计算机系统、Web 基础</span><span><b>建议用时</b>　12–16 小时</span><span><b>学完你能</b>　建立威胁模型、推导核心密码学安全性、防御系统/Web/隐私风险</span></p>
+
+  <nav class="toc" aria-label="本讲义目录"><h2>目录</h2><ol>
+    <li><a href="#s1">威胁模型、安全目标与信任边界</a></li>
+    <li><a href="#s2">对称加密与工作模式</a></li>
+    <li><a href="#s3">密码学哈希、生日攻击与 HMAC</a></li>
+    <li><a href="#s4">数论基础与公钥密码</a></li>
+    <li><a href="#s5">数字签名、PKI 与 TLS 1.3 握手</a></li>
+    <li><a href="#s6">口令认证与时序侧信道防御</a></li>
+    <li><a href="#s7">内存安全与 Web 安全防御原理</a></li>
+    <li><a href="#s8">数据隐私与 ε-差分隐私入门</a></li>
+    <li><a href="#exercises">习题与解答</a></li>
+    <li><a href="#reading">延伸阅读</a></li>
+  </ol></nav>
+
+  <section id="s1">
+    <h2>威胁模型、安全目标与信任边界</h2>
+    <p><strong>直觉</strong>：脱离前提问“系统安不安全”毫无意义。安全设计的第一步，是画出<strong>信任边界</strong>（Trust Boundary），明确待保护资产与安全目标，并刻画攻击者的能力上界。</p>
+
+    <div class="box def">
+      <p><strong>安全目标（CIA 三元组与扩展属性）</strong>：<strong>机密性（Confidentiality）</strong>保证未授权者无法读取内容；<strong>完整性（Integrity）</strong>保证数据未被未授权篡改或伪造；<strong>可用性（Availability）</strong>保证授权用户及时可靠地访问服务。扩展目标还包括<strong>真实性（Authenticity）</strong>与<strong>不可否认性（Non-repudiation）</strong>。</p>
+    </div>
+
+    <div class="box def">
+      <p><strong>威胁模型与信任边界</strong>：威胁模型由三元组 (<var>A</var>, <var>G</var>, <var>C</var>) 刻画——待保护<strong>资产（Assets）</strong>、攻击者<strong>目标（Goals）</strong>与<strong>能力集（Capabilities）</strong>。<strong>信任边界</strong>是数据流从低可信域（公网输入、浏览器端、普通进程）跨越到高可信域（后端业务、数据库、内核态）的逻辑分界线。</p>
+    </div>
+
+    <h3>最小权限、默认安全与纵深防御</h3>
+    <ul>
+      <li><strong>最小权限原则（Least Privilege）</strong>：每个主体仅获完成当前任务所需的最小权限集；静态服务进程若无写入与提权权限，被攻破后的破坏半径便被锁定。</li>
+      <li><strong>默认安全原则（Fail-Safe Defaults）</strong>：基于白名单授权，规则缺失或校验异常时一律<strong>默认拒绝</strong>，而非默认放行。</li>
+      <li><strong>完全仲裁（Complete Mediation）</strong>：对受保护资源的每次访问都须鉴权，不可因初次登录就跳过后续核验。</li>
+    </ul>
+
+    <p><strong>纵深防御与共因失效</strong>：串联 <var>k</var> 道<strong>统计独立</strong>的防线（各自失效率 <var>p</var><sub><var>i</var></sub>）时，穿透概率为 ∏<var>p</var><sub><var>i</var></sub>。但若共享底层组件存在概率 <var>p</var><sub>common</sub> 的<strong>共因失效</strong>，总失守概率受其下界支配：</p>
+    <div class="math"><var>P</var><sub>总失守</sub> = 1 − (1 − <var>p</var><sub>common</sub>)(1 − ∏<sub><var>i</var>=1</sub><sup><var>k</var></sup> <var>p</var><sub><var>i</var></sub>) ≥ <var>p</var><sub>common</sub></div>
+
+    <div class="box ex">
+      <p><strong>例题</strong>　网关部署 3 道防线，独立失效率均为 <var>p</var> = 0.05。求：（1）严格独立时的穿透概率；（2）若共用同一底层库且存在 <var>p</var><sub>common</sub> = 0.01 的共因漏洞，总失效率变为多少？</p>
+      <p><strong>解</strong>：（1）独立穿透概率 = 0.05<sup>3</sup> = <strong>0.000125</strong>（0.0125%）。（2）含共因失效后 <var>P</var><sub>总</sub> = 1 − 0.99 × (1 − 0.000125) = <strong>0.010124</strong>（1.0124%），风险骤增约 80 倍。</p>
+    </div>
+
+    <table>
+      <thead><tr><th>攻击者模型</th><th>典型能力</th><th>核心防御目标</th></tr></thead>
+      <tbody>
+        <tr><td>被动窃听者</td><td>仅能监听密文与公开流量，不可篡改</td><td>机密性（IND-CPA）</td></tr>
+        <tr><td>主动网络攻击者（Dolev–Yao）</td><td>可截获、重放、修改、注入任意网络报文</td><td>机密性 + 完整性 + 双向认证</td></tr>
+        <tr><td>恶意本地进程 / 用户</td><td>在边界内以低权限运行，试图越权读写或侧信道探测</td><td>进程隔离、最小权限、侧信道防御</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box warn">
+      <p><strong>隐匿即安全（Security through Obscurity）</strong>：把校验逻辑或密钥藏在客户端前端代码中属于严重误区。遵循 <strong>Kerckhoffs 原则</strong>：密码系统的安全性只能依赖于密钥保密，而非算法或代码保密。</p>
+    </div>
+  </section>
+
+  <section id="s2">
+    <h2>对称加密与工作模式</h2>
+    <p><strong>直觉</strong>：对称加密像共享同一把钥匙的密码箱。现代密码学要求密文不仅能还原明文，还不能泄露任何明文统计规律，并且必须在被篡改时立即拒绝。</p>
+
+    <div class="box def">
+      <p><strong>对称加密与香农完美保密（Perfect Secrecy）</strong>：方案 (<code>Gen</code>, <code>Enc</code>, <code>Dec</code>) 满足 <code>Dec</code><sub><var>k</var></sub>(<code>Enc</code><sub><var>k</var></sub>(<var>m</var>)) = <var>m</var>。若对任意明文 <var>m</var> ∈ ℳ 与合法密文 <var>c</var> ∈ 𝒞 都有</p>
+      <div class="math">Pr[<var>M</var> = <var>m</var> | <var>C</var> = <var>c</var>] = Pr[<var>M</var> = <var>m</var>]</div>
+      <p>则称方案满足<strong>完美保密</strong>：拥有无限算力的攻击者看到密文后也无法获得任何额外信息。</p>
+    </div>
+
+    <h3>一次性密码本（OTP）完美保密证明</h3>
+    <p>取 ℳ = 𝒦 = 𝒞 = {0, 1}<sup><var>n</var></sup>，均匀随机抽取密钥 <var>K</var>，加密 <var>C</var> = <var>M</var> ⊕ <var>K</var>，解密 <var>M</var> = <var>C</var> ⊕ <var>K</var>。</p>
+    <div class="box thm">
+      <p><strong>定理（OTP 完美保密）</strong>：对任意分布 ℳ，OTP 满足 Pr[<var>M</var> = <var>m</var> | <var>C</var> = <var>c</var>] = Pr[<var>M</var> = <var>m</var>]。</p>
+      <p><strong>证明</strong>：固定 <var>m</var>, <var>c</var>，事件 <var>m</var> ⊕ <var>K</var> = <var>c</var> 等价于 <var>K</var> = <var>m</var> ⊕ <var>c</var>，故 Pr[<var>C</var> = <var>c</var> | <var>M</var> = <var>m</var>] = 2<sup>−<var>n</var></sup>。由全概率公式 Pr[<var>C</var> = <var>c</var>] = ∑<sub><var>m</var>'</sub> Pr[<var>M</var> = <var>m</var>'] · 2<sup>−<var>n</var></sup> = 2<sup>−<var>n</var></sup>。代入贝叶斯公式：</p>
+      <div class="math">Pr[<var>M</var> = <var>m</var> | <var>C</var> = <var>c</var>] = <span class="frac"><span>2<sup>−<var>n</var></sup> · Pr[<var>M</var> = <var>m</var>]</span><span>2<sup>−<var>n</var></sup></span></span> = Pr[<var>M</var> = <var>m</var>] ∎</div>
+    </div>
+    <p>香农证明完美保密必有 |𝒦| ≥ |ℳ|。若对两条消息复用同一密钥 <var>K</var>，则 <var>C</var><sub>1</sub> ⊕ <var>C</var><sub>2</sub> = <var>M</var><sub>1</sub> ⊕ <var>M</var><sub>2</sub>，密钥被完全消去，只需猜中部分明文前缀即可还原另一明文。</p>
+
+    <h3>工作模式：ECB、CBC、CTR 与 AEAD（AES-GCM）</h3>
+    <table>
+      <thead><tr><th>模式</th><th>构造核心</th><th>安全前提</th><th>缺陷与适用性</th></tr></thead>
+      <tbody>
+        <tr><td><strong>ECB</strong></td><td><var>C</var><sub><var>i</var></sub> = <var>E</var><sub><var>k</var></sub>(<var>P</var><sub><var>i</var></sub>)</td><td>仅限单随机分组</td><td>相同明文块输出相同密文块，泄露明文结构，不满足 IND-CPA</td></tr>
+        <tr><td><strong>CBC</strong></td><td><var>C</var><sub><var>i</var></sub> = <var>E</var><sub><var>k</var></sub>(<var>P</var><sub><var>i</var></sub> ⊕ <var>C</var><sub><var>i</var>−1</sub>)</td><td>IV 不可预测随机</td><td>加密串行；无认证时若泄露填充错误会遭遇 Padding Oracle 攻击</td></tr>
+        <tr><td><strong>CTR</strong></td><td><var>C</var><sub><var>i</var></sub> = <var>P</var><sub><var>i</var></sub> ⊕ <var>E</var><sub><var>k</var></sub>(Nonce || <var>i</var>)</td><td>(Key, Nonce) 绝不复用</td><td>可并行；Nonce 复用即退化为 OTP 复用；本身无完整性保护，密文按位可延展篡改</td></tr>
+        <tr><td><strong>AES-GCM</strong></td><td>CTR 加密 + GHASH 认证密文与 AAD</td><td>(Key, Nonce) 绝不复用</td><td><strong>现代首选 AEAD</strong>：同时提供机密性与完整性/防篡改认证（IND-CCA2）</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box ex">
+      <p><strong>例题</strong>　（1）OTP 密钥 <var>K</var> = <code>3a7f129c45b1</code>（hex），复用加密 <code>ATTACK</code>（<code>41545441434b</code>）与 <code>DEFEND</code>（<code>444546454e44</code>），验证已知 <code>ATT</code> 如何还原第二条明文前缀；（2）无认证 CTR 下 <code>PAY:100!</code> 第 4 字节 <code>'1'</code>（<code>0x31</code>）对应密文为 <code>0xb2</code>，如何将其篡改为 <code>'9'</code>（<code>0x39</code>）？</p>
+      <p><strong>解</strong>：（1）<var>C</var><sub>1</sub> = <code>7b2b46dd06fa</code>，<var>C</var><sub>2</sub> = <code>7e3a54d90bf5</code>，异或得 <code>051112040d0f</code>；前 3 字节 <code>051112</code> ⊕ <code>415454</code> = <code>444546</code> = <code>DEF</code>。（2）差分 Δ = <code>0x31</code> ⊕ <code>0x39</code> = <code>0x08</code>，将密文字节改为 <code>0xb2</code> ⊕ <code>0x08</code> = <code>0xba</code>，解密时即变为 <code>'9'</code>。改用 <strong>AES-GCM</strong> 后，任何 1 比特篡改都会使 GHASH Tag 校验失败并整包丢弃。</p>
+    </div>
+
+    <pre><code class="language-python"># 警告：教学演示切勿在生产环境手写密码原语，应使用经审计的成熟库（如 AESGCM）
+m1, m2 = b"ATTACK", b"DEFEND"
+key = bytes([0x3A, 0x7F, 0x12, 0x9C, 0x45, 0xB1])
+c1 = bytes(a ^ b for a, b in zip(m1, key))
+c2 = bytes(a ^ b for a, b in zip(m2, key))
+xor_c = bytes(a ^ b for a, b in zip(c1, c2))
+print("recovered:", bytes(a ^ b for a, b in zip(xor_c[:3], b"ATT")).decode())
+
+# 无认证 CTR 比特翻转演示
+plain, ks = b"PAY:100!", b"\x81\x23\x45\x67\x89\xab\xcd\xef"
+tampered = bytearray(p ^ k for p, k in zip(plain, ks))
+tampered[4] ^= (ord("1") ^ ord("9"))
+print("CTR 篡改解密:", bytes(c ^ k for c, k in zip(tampered, ks)).decode())</code></pre>
+
+    <div class="box warn">
+      <p><strong>把“加密”等同于“防篡改”</strong>：未配合 MAC 的 CBC 或 CTR 密文可在网络中被任意定点修改。生产代码一律选用 <code>AES-GCM</code> 或 <code>ChaCha20-Poly1305</code> 等 AEAD 原语。</p>
+    </div>
+  </section>
+
+  <section id="s3">
+    <h2>密码学哈希、生日攻击与 HMAC</h2>
+    <p><strong>直觉</strong>：密码学哈希把任意长输入压缩为定长数字指纹。除了不能从指纹反推原文，工程上更关心的往往是“能否轻易制造出指纹相同的两份不同文件（碰撞）”，以及用哈希构造认证码时是否会被人在尾部续写。</p>
+
+    <div class="box def">
+      <p><strong>密码学哈希函数 <var>H</var>: {0, 1}<sup>*</sup> → {0, 1}<sup><var>n</var></sup></strong> 需满足三项抗性：（1）<strong>抗原像性</strong>（给定 <var>y</var> 难求 <var>H</var>(<var>x</var>) = <var>y</var>，成本 2<sup><var>n</var></sup>）；（2）<strong>抗第二原像性</strong>（给定 <var>x</var><sub>1</sub> 难求 <var>x</var><sub>2</sub> ≠ <var>x</var><sub>1</sub> 使 <var>H</var>(<var>x</var><sub>2</sub>) = <var>H</var>(<var>x</var><sub>1</sub>)，成本 2<sup><var>n</var></sup>）；（3）<strong>抗碰撞性</strong>（难求任意 <var>x</var><sub>1</sub> ≠ <var>x</var><sub>2</sub> 使 <var>H</var>(<var>x</var><sub>1</sub>) = <var>H</var>(<var>x</var><sub>2</sub>)）。其中抗碰撞性 ⇒ 抗第二原像性。</p>
+    </div>
+
+    <h3>生日界公式推导与位数对比</h3>
+    <p>设输出空间 <var>N</var> = 2<sup><var>n</var></sup>。独立采样 <var>q</var> 个输入，第 <var>i</var> 个不与前 <var>i</var> 个碰撞的概率为 (1 − <var>i</var>/<var>N</var>)。利用 1 − <var>x</var> ≤ e<sup>−<var>x</var></sup>：</p>
+    <div class="math">Pr[无碰撞] = ∏<sub><var>i</var>=0</sub><sup><var>q</var>−1</sup> (1 − <span class="frac"><span><var>i</var></span><span><var>N</var></span></span>) ≈ exp(−∑<sub><var>i</var>=0</sub><sup><var>q</var>−1</sup> <span class="frac"><span><var>i</var></span><span><var>N</var></span></span>) ≈ exp(−<span class="frac"><span><var>q</var><sup>2</sup></span><span>2<var>N</var></span></span>)</div>
+    <p>令碰撞概率 Pr[碰撞] = 1 − exp(−<var>q</var><sup>2</sup>/(2<var>N</var>)) = 1/2，解得<strong>生日界</strong>：</p>
+    <div class="math"><var>q</var> ≈ √(2 ln 2 · <var>N</var>) ≈ 1.1774 √<var>N</var> ≈ 1.18 √<var>N</var></div>
+
+    <div class="box ex">
+      <p><strong>例题</strong>　手算 <var>N</var> = 2<sup>64</sup> 与 <var>N</var> = 2<sup>128</sup> 达到 50% 碰撞概率所需的查询数 <var>q</var>，并与 2<sup>256</sup> 对比。</p>
+      <p><strong>解</strong>：（1）<var>N</var> = 2<sup>64</sup> 时，<var>q</var> ≈ 1.1774 × 2<sup>32</sup> ≈ <strong>5.06 × 10<sup>9</sup></strong>（约 50.6 亿次，单机数分钟内即可碰撞）。（2）<var>N</var> = 2<sup>128</sup> 时，<var>q</var> ≈ 1.1774 × 2<sup>64</sup> ≈ <strong>2.17 × 10<sup>19</sup></strong>（若仅按理想随机模型已极难，但 MD5 结构存在差分弱点已实破，且达不到现代 128 位安全标准）。（3）<var>N</var> = 2<sup>256</sup>（SHA-256）时，<var>q</var> ≈ 1.1774 × 2<sup>128</sup> ≈ <strong>4.01 × 10<sup>38</sup></strong>，在可预见算力下绝对不可行。</p>
+    </div>
+
+    <h3>长度扩展攻击与 HMAC 防御</h3>
+    <p>SHA-256 等 <strong>Merkle–Damgård</strong> 哈希把消息填充后逐块更新内部状态，最终直接输出最后一个链接状态 <var>h</var><sub><var>t</var></sub>。若天真地构造 <code>Tag = H(K || m)</code>，攻击者只要知道 |<var>K</var>|、<var>m</var> 与 <code>H(K || m)</code>，就能把该输出直接恢复为压缩函数内部状态，在 <code>pad(K || m)</code> 后继续附加任意后缀 <var>m</var>' 合法算出 <code>H(K || m || pad || m')</code>。</p>
+    <div class="box def">
+      <p><strong>HMAC（RFC 2104）</strong>：将密钥规范化为分组长度 <var>B</var> 字节得 <var>K</var>'，与固定常量 <code>ipad = 0x36×B</code>、<code>opad = 0x5c×B</code> 异或进行嵌套哈希：</p>
+      <div class="math">HMAC(<var>K</var>, <var>m</var>) = <var>H</var>((<var>K</var>' ⊕ opad) || <var>H</var>((<var>K</var>' ⊕ ipad) || <var>m</var>))</div>
+      <p>外层哈希彻底封闭了内层链接状态，使攻击者无法向后扩展（另如 SHA-3 海绵结构天然截断容量状态，也免疫此攻击）。</p>
+    </div>
+
+    <pre><code class="language-python">import hashlib, hmac, random, statistics
+
+# 1. N = 2^16 生日碰撞实测（理论中位数 ≈ 1.1774 * 256 ≈ 301.4）
+rng = random.Random(42)
+steps = []
+for _ in range(400):
+    seen, step = set(), 0
+    while True:
+        step += 1
+        v = rng.randrange(0, 65536)
+        if v in seen:
+            steps.append(step)
+            break
+        seen.add(v)
+print(f"N=2^16 实测中位数={statistics.median(steps):.1f}, 均值={statistics.mean(steps):.1f}")
+
+# 2. 使用标准库 hmac 做消息认证
+print("HMAC:", hmac.new(b"secret-key-2026", b"amount=100&amp;to=alice", hashlib.sha256).hexdigest()[:32])</code></pre>
+
+    <div class="box warn">
+      <p><strong>手写 <code>SHA256(key + msg)</code> 充当认证令牌</strong>：这是经典长度扩展脆弱点。凡涉及密钥完整性验证，一律调用标准库 <code>hmac</code>。</p>
+    </div>
+  </section>
+
+  <section id="s4">
+    <h2>数论基础与公钥密码</h2>
+    <p><strong>直觉</strong>：公钥密码利用“正向算得飞快、无陷门逆推极其困难”的单向陷门函数，使素未谋面的双方无需预先共享秘密即可在公开信道上传递密钥。</p>
+
+    <div class="box def">
+      <p><strong>欧拉函数与欧拉定理</strong>：对 <var>n</var> = <var>p</var><var>q</var>（<var>p</var> ≠ <var>q</var> 为素数），φ(<var>n</var>) = (<var>p</var> − 1)(<var>q</var> − 1)。若 gcd(<var>a</var>, <var>n</var>) = 1，则 <var>a</var><sup>φ(<var>n</var>)</sup> ≡ 1 (mod <var>n</var>)。</p>
+    </div>
+
+    <h3>扩展欧几里得求逆元与 RSA 正确性</h3>
+    <p>给定 gcd(<var>e</var>, φ(<var>n</var>)) = 1，扩展欧几里得算法通过自底向上回代贝祖等式 <var>e</var><var>x</var> + φ(<var>n</var>)<var>y</var> = 1，求得模逆元 <var>d</var> ≡ <var>x</var> (mod φ(<var>n</var>))。RSA 加密 <var>c</var> = <var>m</var><sup><var>e</var></sup> mod <var>n</var>，解密 <var>m</var>' = <var>c</var><sup><var>d</var></sup> mod <var>n</var>。</p>
+    <div class="box thm">
+      <p><strong>定理（RSA 正确性）</strong>：对任意 0 ≤ <var>m</var> &lt; <var>n</var>，均有 <var>m</var><sup><var>ed</var></sup> ≡ <var>m</var> (mod <var>n</var>)。</p>
+      <p><strong>证明</strong>：写 <var>e</var><var>d</var> = 1 + <var>k</var>(<var>p</var> − 1)(<var>q</var> − 1)。若 <var>p</var> | <var>m</var>，显然 <var>m</var><sup><var>ed</var></sup> ≡ 0 ≡ <var>m</var> (mod <var>p</var>)；若 <var>p</var> ∤ <var>m</var>，由费马小定理 <var>m</var><sup><var>p</var>−1</sup> ≡ 1 (mod <var>p</var>)，故 <var>m</var><sup><var>ed</var></sup> = <var>m</var> · (<var>m</var><sup><var>p</var>−1</sup>)<sup><var>k</var>(<var>q</var>−1)</sup> ≡ <var>m</var> (mod <var>p</var>)。同理模 <var>q</var> 亦成立。由中国剩余定理即得 <var>m</var><sup><var>ed</var></sup> ≡ <var>m</var> (mod <var>p</var><var>q</var>)。∎</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 1（手算完整 RSA）</strong>　设 <var>p</var> = 61, <var>q</var> = 53, <var>e</var> = 17。求 <var>n</var>、φ(<var>n</var>)、私钥 <var>d</var>，并加解密 <var>m</var> = 65。</p>
+      <p><strong>解</strong>：<var>n</var> = 61 × 53 = <strong>3233</strong>，φ(<var>n</var>) = 60 × 52 = <strong>3120</strong>。扩展欧几里得：3120 = 183 × 17 + 9，17 = 1 × 9 + 8，9 = 1 × 8 + 1；回代得 1 = 2 × 3120 − 367 × 17，故 <var>d</var> = (−367) mod 3120 = <strong>2753</strong>（17 × 2753 = 46801 = 15 × 3120 + 1）。加密 <var>c</var> = 65<sup>17</sup> mod 3233 = <strong>2790</strong>，解密 2790<sup>2753</sup> mod 3233 = <strong>65</strong>。</p>
+    </div>
+
+    <h3>Diffie–Hellman 密钥协商与 OAEP 填充</h3>
+    <p>在素数循环群 ℤ<sub><var>p</var></sub><sup>*</sup> 中公开 (<var>p</var>, <var>g</var>)，Alice 选秘密 <var>a</var> 发 <var>A</var> = <var>g</var><sup><var>a</var></sup> mod <var>p</var>，Bob 选秘密 <var>b</var> 发 <var>B</var> = <var>g</var><sup><var>b</var></sup> mod <var>p</var>，双方各自算得共享密钥 <var>s</var> = <var>B</var><sup><var>a</var></sup> mod <var>p</var> = <var>A</var><sup><var>b</var></sup> mod <var>p</var> = <var>g</var><sup><var>ab</var></sup> mod <var>p</var>（安全性基于离散对数与 CDH/DDH 困难性）。</p>
+
+    <div class="box ex">
+      <p><strong>例题 2（DH 算例）</strong>　取 <var>p</var> = 23, <var>g</var> = 5，Alice 选 <var>a</var> = 6，Bob 选 <var>b</var> = 15。计算公开交换值与共享密钥。</p>
+      <p><strong>解</strong>：<var>A</var> = 5<sup>6</sup> mod 23 = <strong>8</strong>，<var>B</var> = 5<sup>15</sup> mod 23 = <strong>19</strong>；Alice 计算 19<sup>6</sup> mod 23 = <strong>2</strong>，Bob 计算 8<sup>15</sup> mod 23 = <strong>2</strong>。</p>
+    </div>
+
+    <p><strong>为何必须使用 RSA-OAEP 填充？</strong>裸跑 <var>m</var><sup><var>e</var></sup> mod <var>n</var>（教科书 RSA）存在致命弱点：（1）确定性输出不满足 IND-CPA；（2）<var>e</var> 较小时若 <var>m</var><sup><var>e</var></sup> &lt; <var>n</var> 可直接开普通整数根破解；（3）满足乘法同态延展性 <var>E</var>(<var>m</var><sub>1</sub>)<var>E</var>(<var>m</var><sub>2</sub>) ≡ <var>E</var>(<var>m</var><sub>1</sub><var>m</var><sub>2</sub>)；（4）旧式 PKCS#1 v1.5 易遭 Bleichenbacher 填充预言机攻击。<strong>OAEP</strong> 在幂运算前引入随机种子 <var>r</var> 与两轮哈希 Feistel 掩码混合，消除全部结构弱点，使 RSA-OAEP 达到 <strong>IND-CCA2</strong> 安全。</p>
+
+    <pre><code class="language-python"># 警告：教学演示切勿在生产环境手写密码原语，应使用经审计的成熟库
+def egcd(a: int, b: int):
+    if b == 0:
+        return (a, 1, 0)
+    g, x1, y1 = egcd(b, a % b)
+    return (g, y1, x1 - (a // b) * y1)
+
+p, q, e = 61, 53, 17
+n, phi = p * q, (p - 1) * (q - 1)
+d = egcd(e, phi)[1] % phi        # 2753
+c = pow(65, e, n)                # 2790
+print("RSA:", d, c, pow(c, d, n))
+print("DH :", pow(pow(5, 15, 23), 6, 23), pow(pow(5, 6, 23), 15, 23))</code></pre>
+
+    <div class="box warn">
+      <p><strong>未认证的 DH 不防中间人；RSA 不应用于加密大数据</strong>：裸 DH 无法识别对方身份，必须结合数字签名/证书；公钥密码仅用于协商或封装对称会话密钥（混合加密）。</p>
+    </div>
+  </section>
+
+  <section id="s5">
+    <h2>数字签名、PKI 与 TLS 1.3 握手</h2>
+    <p><strong>直觉</strong>：数字签名用私钥在摘要上加盖无人能伪造的印章，任何人可用公钥验真；而 PKI 证书链则回答“眼前的公钥究竟是不是银行本尊”这一信任锚点问题。</p>
+
+    <div class="box def">
+      <p><strong>数字签名与 EUF-CMA</strong>：算法组 (<code>KeyGen</code>, <code>Sign</code>, <code>Verify</code>) 须满足<strong>选择消息攻击下存在性不可伪造（EUF-CMA）</strong>——攻击者即便获得任意自选消息的签名预言机响应，仍无法对任何未询问过的新消息伪造有效签名。</p>
+    </div>
+
+    <h3>Hash-then-Sign 与 ECDSA 随机数复用漏洞</h3>
+    <p>工程签名先计算摘要 <var>z</var> = <var>H</var>(<var>m</var>) 再签发。在 ECDSA 中，每次签名须选全新随机数 <var>k</var>，输出 (<var>r</var>, <var>s</var>) 其中 <var>s</var> ≡ <var>k</var><sup>−1</sup>(<var>z</var> + <var>r</var><var>d</var>) mod <var>q</var>。若错误地将同一个 <var>k</var> 用于两条不同摘要 <var>z</var><sub>1</sub> ≠ <var>z</var><sub>2</sub>（产生相同 <var>r</var>），两式相减消去私钥 <var>d</var>：</p>
+    <div class="math"><var>s</var><sub>1</sub> − <var>s</var><sub>2</sub> ≡ <var>k</var><sup>−1</sup>(<var>z</var><sub>1</sub> − <var>z</var><sub>2</sub>) ⇒ <var>k</var> ≡ (<var>z</var><sub>1</sub> − <var>z</var><sub>2</sub>)(<var>s</var><sub>1</sub> − <var>s</var><sub>2</sub>)<sup>−1</sup> (mod <var>q</var>)</div>
+    <p>解出 <var>k</var> 后立刻反推私钥 <var>d</var> ≡ <var>r</var><sup>−1</sup>(<var>s</var><sub>1</sub><var>k</var> − <var>z</var><sub>1</sub>) mod <var>q</var>。因此现代实现普遍采用确定性派生 <var>k</var> 的 <strong>RFC 6979</strong> 或 <strong>Ed25519</strong>。</p>
+
+    <div class="box ex">
+      <p><strong>例题</strong>　在玩具素数群 <var>q</var> = 97 中，设 <var>d</var> = 37，复用 <var>k</var> = 29（<var>r</var> = 41）对 <var>z</var><sub>1</sub> = 15、<var>z</var><sub>2</sub> = 68 签出 <var>s</var><sub>1</sub> = 6、<var>s</var><sub>2</sub> = 58。演示私钥恢复过程。</p>
+      <p><strong>解</strong>：<var>s</var><sub>1</sub> − <var>s</var><sub>2</sub> ≡ 45 (mod 97)，<var>z</var><sub>1</sub> − <var>z</var><sub>2</sub> ≡ 44 (mod 97)。因 45 × 69 = 3105 ≡ 1 (mod 97)，故 <var>k</var> ≡ 44 × 69 = 3036 ≡ <strong>29</strong> (mod 97)。再由 41<sup>−1</sup> ≡ 71 (mod 97)，得 <var>d</var> ≡ 71 × (6 × 29 − 15) = 71 × 159 ≡ <strong>37</strong> (mod 97)。</p>
+    </div>
+
+    <h3>PKI 证书链与 TLS 1.3（1-RTT）握手</h3>
+    <p><strong>PKI 信任链</strong>逐级签发并验证：Root CA（内置于操作系统/浏览器可信根库）→ Intermediate CA → 站点 Leaf X.509 证书（绑定域名与公钥），辅以 OCSP Stapling 与证书透明度（CT）审计吊销与误签风险。</p>
+    <p><strong>TLS 1.3（RFC 8446）</strong>彻底移除不具前向保密的静态 RSA 交换，在 <strong>1-RTT</strong> 内完成握手：</p>
+    <ol>
+      <li><strong>Client → Server（<code>ClientHello</code>）</strong>：通告支持套件与临时椭圆曲线公钥份额 <code>key_share = g<sup>x</sup></code>。</li>
+      <li><strong>Server → Client（<code>ServerHello</code> + 加密握手帧）</strong>：返回选定套件与临时公钥 <code>g<sup>y</sup></code>；双方即刻通过 <strong>HKDF</strong> 从 <code>g<sup>xy</sup></code> 派生握手密钥，故紧随其后的 <code>EncryptedExtensions</code>、<code>Certificate</code>、<code>CertificateVerify</code>（用服务器私钥签名全部握手转录哈希，防中间人与降级攻击）和 <code>Finished</code>（HMAC 校验转录完整性）已全程加密。</li>
+      <li><strong>Client → Server（<code>Finished</code> + 应用数据）</strong>：客户端校验证书链与签名后发回 <code>Finished</code> 并立即携带加密业务报文。</li>
+    </ol>
+
+    <div class="box key">
+      <p><strong>前向保密（Forward Secrecy）</strong>：每次连接的临时指数 (<var>x</var>, <var>y</var>) 用完即毁，即使服务端长期身份私钥多年后泄露，也无法解密过去录制的密文流量。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>混用加密密钥与签名密钥</strong>：切勿认为“用 RSA 私钥加密就是签名”。签名与加密在填充规范（PSS vs OAEP）和安全证明上完全独立，必须隔离密钥用途。</p>
+    </div>
+  </section>
+
+  <section id="s6">
+    <h2>口令认证与时序侧信道防御</h2>
+    <p><strong>直觉</strong>：人类口令熵很低，数据库一旦泄露就面临 GPU 离线穷举；此外，即便密码算法无懈可击，不等长比较时“遇错即退”产生的微秒级时间差也能泄露秘密内容。</p>
+
+    <div class="box def">
+      <p><strong>加盐慢哈希</strong>：为每个用户生成独立随机 128 位<strong>盐（Salt）</strong> <var>S</var>，存储 (<var>S</var>, <code>KDF</code>(<var>P</var>, <var>S</var>))。慢哈希函数按防御维度分为：<strong>PBKDF2</strong>（以迭代次数 <var>c</var> 线性放大 CPU 耗时）与 <strong>Argon2id</strong>（内存硬依赖，强迫每次计算占用大量 RAM 从而锁死 GPU/ASIC 并行度）。</p>
+    </div>
+
+    <h3>破解成本模型与时序侧信道</h3>
+    <p>设口令空间 |Σ|<sup><var>L</var></sup>，快速哈希算力 <var>R</var><sub>fast</sub>，KDF 降速倍数为 <var>F</var>，最坏穷举时间为 <var>T</var> = (|Σ|<sup><var>L</var></sup> · <var>F</var>) / <var>R</var><sub>fast</sub>；每用户随机盐彻底摧毁全局彩虹表预计算。</p>
+
+    <div class="box ex">
+      <p><strong>例题</strong>　假设攻击者 GPU 对 SHA-256 算力为 10<sup>10</sup> 次/秒，破解 8 位纯小写随机口令（26<sup>8</sup> ≈ 2.088 × 10<sup>11</sup>）。对比无盐 SHA-256 与 60 万次迭代 PBKDF2-HMAC-SHA256 的耗时。</p>
+      <p><strong>解</strong>：SHA-256 仅需 2.088 × 10<sup>11</sup> / 10<sup>10</sup> = <strong>20.88 秒</strong>；600,000 次迭代后吞吐降至 1.667 × 10<sup>4</sup> 次/秒，耗时增至 <strong>145.0 天</strong>。若口令改用 6 词骰子密码（7776<sup>6</sup> ≈ 2.21 × 10<sup>23</sup>），穷举空间再扩大 12 个数量级。</p>
+    </div>
+
+    <p><strong>时序侧信道防御</strong>：普通 <code>a == b</code> 在首个不匹配字节处短路返回，构成逐字节泄露长度与内容的侧信道预言机，将 16 字节标签的猜测空间从 256<sup>16</sup> 压垮至 16 × 256 = 4096 次测量类别。必须采用<strong>恒定时间比较</strong>（遍历全部字节累积异或差异 <code>acc |= a[i] ^ b[i]</code>），在 Python 中直接调用 <code>hmac.compare_digest</code>。</p>
+
+    <pre><code class="language-python">import hashlib, hmac, secrets
+
+def hash_password(password: str) -> tuple[bytes, bytes]:
+    salt = secrets.token_bytes(16)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 200_000)
+    return salt, dk
+
+def verify_password(password: str, salt: bytes, expected_dk: bytes) -> bool:
+    candidate = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 200_000)
+    return hmac.compare_digest(candidate, expected_dk)
+
+s, dk = hash_password("CorrectHorseBattery!2026")
+assert verify_password("CorrectHorseBattery!2026", s, dk) is True
+assert verify_password("WrongPassword", s, dk) is False</code></pre>
+
+    <div class="box warn">
+      <p><strong>全局静态盐与“用户名不存在秒返回”</strong>：静态盐不能阻止批量碰撞；若账号不存在时跳过 KDF 直接返回失败，耗时差异会暴露有效注册账号列表，应执行等耗时虚拟哈希以消除可区分响应时间。</p>
+    </div>
+  </section>
+
+  <section id="s7">
+    <h2>内存安全与 Web 安全防御原理</h2>
+    <p><strong>直觉</strong>：大多数高危安全漏洞源于<strong>数据越界伪装成了代码或控制流指令</strong>。在底层二进制中表现为缓冲区溢出覆写控制指针，在 Web 中表现为用户数据污染了 SQL 或 HTML 语法树。</p>
+
+    <h3>栈帧结构与系统级缓解机制</h3>
+    <p>x86-64 下栈向低地址增长、缓冲区写入向高地址推进，典型帧自高到低依次为：返回地址 → Saved RBP → [Stack Canary] → 局部缓冲区。三道经典系统防御如下：</p>
+    <table>
+      <thead><tr><th>防御机制</th><th>工作原理</th><th>防线边界</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Stack Canary</strong></td><td>在缓冲区与 Saved RBP 间插入随机守卫字，<code>ret</code> 前检查是否被改写，异常则终止进程</td><td>阻断顺序栈溢出覆写返回地址；不防信息泄露或任意地址写</td></tr>
+        <tr><td><strong>DEP / NX（W⊕X）</strong></td><td>页表 NX 位强制内存页不可同时可写与可执行，禁止把栈/堆数据当机器指令运行</td><td>阻断直接注入代码执行；仍需防复用已有代码片段</td></tr>
+        <tr><td><strong>ASLR + PIE</strong></td><td>加载时随机化代码段、库、堆、栈基地址，隐藏目标函数地址</td><td>64 位下具 28–36+ bit 随机熵（32 位仅约 16 bit 较弱）；怕地址泄露</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Web 安全：同源策略与代码/数据隔离</h3>
+    <div class="box def">
+      <p><strong>同源策略（SOP）</strong>：仅当协议（Scheme）、主机名（Host）、端口（Port）完全一致时两页面才同源；跨源脚本默认禁止读取对方响应体或 DOM。</p>
+    </div>
+    <ul>
+      <li><strong>SQL 注入 → 参数化查询</strong>：用占位符 <code>?</code> 让数据库先编译固定 SQL 语法树（AST），再将用户输入纯按标量字面值绑定，彻底隔绝语句结构被改写。</li>
+      <li><strong>XSS → 上下文转义 + CSP</strong>：写入文本节点优先用 <code>textContent</code> 而非 <code>innerHTML</code>，或在服务端做 HTML 实体转义（<code>html.escape(s, quote=True)</code>），配合 <code>HttpOnly</code> Cookie 与内容安全策略（CSP）禁用内联脚本。</li>
+      <li><strong>CSRF → Anti-CSRF Token + <code>SameSite</code></strong>：利用浏览器不会在跨站下泄露同源随机 Token 的性质校验状态更改请求，并为会话 Cookie 设置 <code>SameSite=Lax/Strict</code>。</li>
+    </ul>
+
+    <pre><code class="language-python">import html, sqlite3
+
+conn = sqlite3.connect(":memory:")
+cur = conn.cursor()
+cur.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT, role TEXT)")
+cur.execute("INSERT INTO users (username, role) VALUES (?, ?)", ("alice", "student"))
+
+untrusted = "' OR '1'='1"
+# 安全防御：参数化查询将恶意字符串严格绑定为字面值，返回 []
+cur.execute("SELECT id, username, role FROM users WHERE username = ?", (untrusted,))
+print("恶意输入查询结果:", cur.fetchall())
+cur.execute("SELECT id, username, role FROM users WHERE username = ?", ("alice",))
+print("正常用户查询结果:", cur.fetchall())
+
+# XSS 上下文转义
+raw_text = '&lt;script&gt;alert("xss")&lt;/script&gt;'
+print("HTML 转义:", html.escape(raw_text, quote=True))</code></pre>
+
+    <div class="box warn">
+      <p><strong>用关键词黑名单过滤替代参数化查询 / 上下文转义</strong>：正则过滤 <code>&lt;script&gt;</code> 或关键字极易被编码、大小写和嵌套绕过；防御注入必须站在语法解析边界做结构化隔离。</p>
+    </div>
+  </section>
+
+  <section id="s8">
+    <h2>数据隐私与 ε-差分隐私入门</h2>
+    <p><strong>直觉</strong>：仅仅删掉姓名与身份证的“匿名化”无法抵御外部数据链接攻击和“查含某人与不含某人的两次均值差”的差分攻击。<strong>ε-差分隐私（DP）</strong>把隐私承诺建立在随机化算法自身上，与攻击者的先验知识无关。</p>
+
+    <div class="box def">
+      <p><strong>ε-差分隐私与全局敏感度</strong>：若数据集 <var>D</var> ~ <var>D</var>' 仅相差一条个体记录，且对任意输出可测集 <var>S</var> 均有</p>
+      <div class="math">Pr[ℳ(<var>D</var>) ∈ <var>S</var>] ≤ e<sup>ε</sup> · Pr[ℳ(<var>D</var>') ∈ <var>S</var>]</div>
+      <p>则称随机算法 ℳ 满足 <strong>ε-DP</strong>。函数 <var>f</var> 的全局敏感度定义为 Δ<var>f</var> = max<sub><var>D</var>~<var>D</var>'</sub> ‖<var>f</var>(<var>D</var>) − <var>f</var>(<var>D</var>')‖<sub>1</sub>（例如计数查询 Δ<var>f</var> = 1）。</p>
+    </div>
+
+    <h3>拉普拉斯机制分布推导</h3>
+    <p>在查询结果上叠加均值 0 的拉普拉斯噪声 <var>Z</var> ~ Lap(<var>b</var>)（密度 <var>p</var>(<var>z</var>) = (2<var>b</var>)<sup>−1</sup> exp(−|<var>z</var>|/<var>b</var>)，方差 2<var>b</var><sup>2</sup>）。</p>
+    <div class="box thm">
+      <p><strong>定理（拉普拉斯机制）</strong>：取尺度 <var>b</var> = Δ<var>f</var> / ε，则 ℳ(<var>D</var>) = <var>f</var>(<var>D</var>) + Lap(<var>b</var>) 满足 ε-DP；且连续独立运行满足 ε<sub>1</sub>、ε<sub>2</sub>-DP 的查询，总预算消耗为 ε<sub>1</sub> + ε<sub>2</sub>（序列组合）。</p>
+      <p><strong>证明</strong>：对任意邻近 <var>D</var> ~ <var>D</var>' 及任意输出 <var>y</var> ∈ ℝ，由三角不等式：</p>
+      <div class="math"><span class="frac"><span><var>p</var><sub>ℳ(<var>D</var>)</sub>(<var>y</var>)</span><span><var>p</var><sub>ℳ(<var>D</var>')</sub>(<var>y</var>)</span></span> = exp(<span class="frac"><span>|<var>y</var> − <var>f</var>(<var>D</var>')| − |<var>y</var> − <var>f</var>(<var>D</var>)|</span><span><var>b</var></span></span>) ≤ exp(<span class="frac"><span>|<var>f</var>(<var>D</var>) − <var>f</var>(<var>D</var>')|</span><span><var>b</var></span></span>) ≤ exp(<span class="frac"><span>Δ<var>f</var></span><span><var>b</var></span></span>) = e<sup>ε</sup> ∎</div>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题</strong>　真实计数 <var>f</var>(<var>D</var>) = 1000（Δ<var>f</var> = 1），取 ε = 0.5。求 <var>b</var>、标准差 σ 与 95% 绝对误差界。</p>
+      <p><strong>解</strong>：<var>b</var> = 1 / 0.5 = <strong>2.0</strong>，标准差 σ = √2 · <var>b</var> ≈ <strong>2.83</strong>。由 1 − exp(−<var>t</var>/<var>b</var>) = 0.95 得 95% 误差界 <var>t</var> = 2.0 × ln(20) ≈ <strong>5.99</strong>（相对 1000 仅 0.6% 误差）。</p>
+    </div>
+
+    <pre><code class="language-python">import math, random, statistics
+
+def laplace_noise(b: float, rng: random.Random) -> float:
+    u = rng.random() - 0.5
+    abs_2u = min(2.0 * abs(u), 1.0 - 1e-15)
+    return -b * (1.0 if u >= 0 else -1.0) * math.log(1.0 - abs_2u)
+
+true_count, rng = 1000, random.Random(2026)
+for eps in (0.1, 0.5, 1.0, 2.0):
+    b = 1.0 / eps
+    noises = [laplace_noise(b, rng) for _ in range(10_000)]
+    abs_err = [abs(z) for z in noises]
+    cov95 = sum(1 for e in abs_err if e <= b * math.log(20.0)) / len(noises)
+    print(f"eps={eps:<3} | b={b:<5.2f} | 实测σ={statistics.stdev(noises):<5.2f} "
+          f"| 95%覆盖={cov95*100:.1f}% | 相对MAE={statistics.mean(abs_err)/true_count*100:.2f}%")</code></pre>
+
+    <table>
+      <thead><tr><th>隐私预算 ε</th><th>尺度 <var>b</var></th><th>理论 / 实测 σ</th><th>95% 理论误差界（实测覆盖）</th><th>相对 MAE</th></tr></thead>
+      <tbody>
+        <tr><td>0.1</td><td>10.00</td><td>14.14 / 14.10</td><td>29.96（95.3%）</td><td>0.99%</td></tr>
+        <tr><td>0.5</td><td>2.00</td><td>2.83 / 2.87</td><td>5.99（94.7%）</td><td>0.20%</td></tr>
+        <tr><td>1.0</td><td>1.00</td><td>1.41 / 1.41</td><td>3.00（94.9%）</td><td>0.10%</td></tr>
+        <tr><td>2.0</td><td>0.50</td><td>0.71 / 0.71</td><td>1.50（95.3%）</td><td>0.05%</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box warn">
+      <p><strong>允许无限次重复调用带噪查询</strong>：独立同分布的零均值噪声在重复采样 <var>N</var> 次求平均后误差按 1/√<var>N</var> 衰减，隐私将逐步归零。系统必须维护全局隐私预算账本，耗尽即拒绝新查询。</p>
+    </div>
+  </section>
+
+  <section id="exercises">
+    <h2>习题与解答</h2>
+    <div class="exercises"><ol>
+      <li><strong>[基础 · 威胁模型]</strong> 某在线考试系统在浏览器 JS 计算耗时并在交卷请求中附带 <code>{"elapsed_seconds": 1200}</code>，后端直接信赖该字段判定是否超时。请指出设计缺陷并给出修复方案。
+        <details class="sol"><summary>查看解答</summary>
+          <p><strong>缺陷</strong>：浏览器位于系统<strong>信任边界之外</strong>，用户可随意伪造提交的 JSON 字段；后端未作独立核验也违反<strong>默认安全原则</strong>。</p>
+          <p><strong>修复</strong>：在服务端可信存储中记录开考时间 <code>start_time</code>，交卷时用服务端当前时钟减去 <code>start_time</code> 核算耗时，超时默认拒绝或截断。</p>
+        </details>
+      </li>
+
+      <li><strong>[推导 · 香农定理]</strong> 证明任何满足香农完美保密且确定性解密的对称加密方案必满足 |𝒦| ≥ |ℳ|。
+        <details class="sol"><summary>查看解答</summary>
+          <p>反证法：若 |𝒦| &lt; |ℳ|，固定某合法密文 <var>c</var>。遍历所有 <var>k</var> ∈ 𝒦 运行确定性解密 <code>Dec</code><sub><var>k</var></sub>(<var>c</var>) 至多得到 |𝒦| 个明文，故必存在某个非零概率明文 <var>m</var><sup>*</sup> ∈ ℳ 无法由任何密钥从 <var>c</var> 解出。于是 Pr[<var>M</var> = <var>m</var><sup>*</sup> | <var>C</var> = <var>c</var>] = 0 ≠ Pr[<var>M</var> = <var>m</var><sup>*</sup>]，与完美保密矛盾。∎</p>
+        </details>
+      </li>
+
+      <li><strong>[计算 · CTR 延展性]</strong> 无认证 CTR 模式下明文字节 <code>'1'</code>（<code>0x31</code>）被加密为 <code>0xe8</code>。若要将其篡改解密为 <code>'9'</code>（<code>0x39</code>），求新密文字节并说明为何 AES-GCM 能拦截。
+        <details class="sol"><summary>查看解答</summary>
+          <p>修改差分 Δ = <code>0x31</code> ⊕ <code>0x39</code> = <code>0x08</code>，篡改密文字节为 <code>0xe8</code> ⊕ <code>0x08</code> = <strong><code>0xe0</code></strong>。若改用 <strong>AES-GCM</strong>，GHASH 认证标签会检测到密文被修改并立即拒绝解密输出。</p>
+        </details>
+      </li>
+
+      <li><strong>[计算 · 生日界]</strong> 某系统使用 64 位随机 ID，每天签发 10<sup>7</sup> 个。估算约多少天后累计产生 50% 碰撞概率？若改为 122 位随机熵的 UUID v4，50% 碰撞所需次数约为多少？
+        <details class="sol"><summary>查看解答</summary>
+          <p>由 <var>q</var> ≈ 1.1774√<var>N</var>：64 位空间 <var>q</var> ≈ 1.1774 × 2<sup>32</sup> ≈ 5.057 × 10<sup>9</sup>，需要天数 = 5.057 × 10<sup>9</sup> / 10<sup>7</sup> ≈ <strong>505.7 天</strong>。换用 122 位随机熵时，<var>q</var> ≈ 1.1774 × 2<sup>61</sup> ≈ <strong>2.71 × 10<sup>18</sup></strong> 次，工程上可视作不碰撞。</p>
+        </details>
+      </li>
+
+      <li><strong>[计算 · RSA 全流程]</strong> 取 <var>p</var> = 47, <var>q</var> = 59, <var>e</var> = 17。计算 <var>n</var>、φ(<var>n</var>)，用扩展欧几里得求私钥 <var>d</var>，并加密 <var>m</var> = 42 再验证解密。
+        <details class="sol"><summary>查看解答</summary>
+          <p><var>n</var> = 47 × 59 = <strong>2773</strong>，φ(<var>n</var>) = 46 × 58 = <strong>2668</strong>。2668 = 156 × 17 + 16，17 = 1 × 16 + 1，回代得 1 = 157 × 17 − 2668，故 <var>d</var> = <strong>157</strong>（17 × 157 = 2669 ≡ 1 mod 2668）。加密 <var>c</var> = 42<sup>17</sup> mod 2773 = <strong>1466</strong>，解密 1466<sup>157</sup> mod 2773 = <strong>42</strong>。</p>
+        </details>
+      </li>
+
+      <li><strong>[推导 · 签名侧信道]</strong> 在 ECDSA 关系 <var>s</var> ≡ <var>k</var><sup>−1</sup>(<var>z</var> + <var>r</var><var>d</var>) mod <var>q</var> 中，推导当同一 <var>k</var> 被用于两条不同摘要 <var>z</var><sub>1</sub> ≠ <var>z</var><sub>2</sub> 产生 (<var>r</var>, <var>s</var><sub>1</sub>) 与 (<var>r</var>, <var>s</var><sub>2</sub>) 时如何直接解出私钥 <var>d</var>。
+        <details class="sol"><summary>查看解答</summary>
+          <p>两式乘 <var>k</var> 后相减：<var>k</var>(<var>s</var><sub>1</sub> − <var>s</var><sub>2</sub>) ≡ <var>z</var><sub>1</sub> − <var>z</var><sub>2</sub> (mod <var>q</var>)，得 <var>k</var> ≡ (<var>z</var><sub>1</sub> − <var>z</var><sub>2</sub>)(<var>s</var><sub>1</sub> − <var>s</var><sub>2</sub>)<sup>−1</sup> (mod <var>q</var>)。再代回第一式解得私钥 <var>d</var> ≡ <var>r</var><sup>−1</sup>(<var>s</var><sub>1</sub><var>k</var> − <var>z</var><sub>1</sub>) (mod <var>q</var>)。∎</p>
+        </details>
+      </li>
+
+      <li><strong>[计算 · 口令学]</strong> 设无盐 SHA-256 暴力算力为 10<sup>10</sup> 次/秒，Argon2id 降至 10<sup>3</sup> 次/秒。计算破解 6 位纯数字 PIN（10<sup>6</sup>）与 5 位小写字母（26<sup>5</sup> = 11,881,376）的最坏时间，并说明为何仍需在线限流。
+        <details class="sol"><summary>查看解答</summary>
+          <p>（1）6 位 PIN：SHA-256 为 <strong>0.10 毫秒</strong>，Argon2id 为 <strong>1000 秒</strong>（16.7 分钟）。（2）5 位小写字母：SHA-256 为 <strong>1.19 毫秒</strong>，Argon2id 为 <strong>11,881 秒 ≈ 3.30 小时</strong>。即使有 Argon2id，低熵 PIN 仍可在线撞库，且高频触发慢哈希极易引发服务端 CPU/内存耗尽型 DoS，故必须配合登录限流。</p>
+        </details>
+      </li>
+
+      <li><strong>[分析 · Web 防御正交性]</strong> 对比参数化查询、HTML 上下文转义、Anti-CSRF Token 各自阻断的攻击路径及为何不能互相替代。
+        <details class="sol"><summary>查看解答</summary>
+          <p>参数化查询隔离“后端 → 数据库”边界的 SQL 语法树（防 SQLi）；HTML 转义/<code>textContent</code> 隔离“响应 → 浏览器 DOM”边界（防 XSS）；Anti-CSRF Token 隔离“跨站请求 → 状态变更接口”边界（防 CSRF）。若存在 XSS，脚本可盗读页面 CSRF Token 使 CSRF 防御失效，因此三者正交且缺一不可。</p>
+        </details>
+      </li>
+
+      <li><strong>[综合 · 差分隐私设计]</strong> 统计 <var>n</var> = 200 名患者总年龄 <var>S</var> = ∑ age<sub><var>i</var></sub>（单人年龄截断在 [0, 100]，<var>n</var> 公开）。求全局敏感度 Δ<var>S</var>；取 ε = 0.5 时拉普拉斯尺度 <var>b</var> 与均值 <var>S</var>̃ / 200 的标准差；若连续发布 4 个不相关查询（每次 ε = 0.5），总预算消耗是多少？
+        <details class="sol"><summary>查看解答</summary>
+          <p>（1）单人年龄在 [0, 100] 变化，Δ<var>S</var> = <strong>100</strong>。（2）<var>b</var> = 100 / 0.5 = <strong>200.0</strong>，总和标准差 σ(<var>S</var>̃) = √2 · 200 ≈ <strong>282.84</strong>；除以 200 后，估计均值的标准差仅为 282.84 / 200 = √2 ≈ <strong>1.414 岁</strong>。（3）由序列组合，总预算消耗为 4 × 0.5 = <strong>2.0</strong>。</p>
+        </details>
+      </li>
+    </ol></div>
+  </section>
+
+  <section id="reading">
+    <h2>延伸阅读</h2>
+    <ul class="reading-list">
+      <li><a href="https://cs155.stanford.edu/">Stanford CS155: Computer and Network Security</a> · 斯坦福计算机与网络安全课程讲义与实验，系统覆盖内存安全、Web 安全与网络协议。</li>
+      <li><a href="https://toc.cryptobook.us/">Dan Boneh &amp; Victor Shoup: A Graduate Course in Applied Cryptography</a> · 应用密码学权威免费教科书，严谨阐述对称加密、AEAD、哈希认证、数论与零知识证明。</li>
+      <li><a href="https://developer.mozilla.org/zh-CN/docs/Web/Privacy">MDN Web Docs：Web 隐私与安全指南</a> · 浏览器同源策略、Cookie 安全属性、CSP 与 Web 隐私机制权威参考。</li>
+    </ul>
+  </section>
+
+  <div class="summary-card"><h2>本讲要点</h2><ul>
+    <li>安全设计始于画清<strong>信任边界</strong>与<strong>威胁模型</strong>，坚持最小权限、默认拒绝并警惕共因失效。</li>
+    <li><strong>香农完美保密</strong>要求 |𝒦| ≥ |ℳ| 且密钥不复用；工程对称加密一律选用 <strong>AEAD（AES-GCM）</strong>。</li>
+    <li>由<strong>生日界</strong> <var>q</var> ≈ 1.18√<var>N</var>，256 位哈希具 128 位抗碰撞强度；密钥认证使用 <strong>HMAC</strong> 防长度扩展。</li>
+    <li><strong>RSA-OAEP</strong> 与 <strong>ECDHE</strong> 支撑公钥加密与前向保密协商，<strong>TLS 1.3</strong> 基于 PKI 在 1-RTT 内完成双向认证加密。</li>
+    <li>口令须结合独立随机盐与内存硬 KDF（<strong>Argon2id</strong>），秘密比较使用 <code>hmac.compare_digest</code> 防时序侧信道。</li>
+    <li>系统与 Web 防御核心是<strong>代码与数据分离</strong>（Canary/NX/ASLR、参数化查询、上下文转义与 CSRF Token）；统计发布采用 <strong>ε-差分隐私</strong>与拉普拉斯机制控制隐私预算。</li>
+  </ul></div>
+
+  <div class="pager"><a href="/notes/">← 全部讲义</a><a href="/core/#course-security">在学习路线中查看这门课 →</a></div>
+</main>
+<footer>拾光 · 计算机科学学习资料</footer>
+</body>
+</html>

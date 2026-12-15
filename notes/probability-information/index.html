@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="zh-CN" data-sky="article">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>概率统计与信息论 · 完整讲义 · 拾光</title>
+<meta name="description" content="概率统计与信息论完整讲义：涵盖条件概率与贝叶斯、期望线性性与协方差矩阵、核心分布族、集中不等式、MLE/MAP、偏差—方差分解、香农熵、KL 散度与交叉熵损失。">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/notes/notes.css">
+<link rel="stylesheet" href="/assets/celestial.css">
+</head>
+<body>
+<header><nav><a href="/">拾光</a><a href="/path/">登神之路</a><a href="/notes/">完整讲义</a><a href="/roadmap/">四年学习地图</a><a href="/core/sequence/">课程指南</a></nav></header>
+<main class="notes">
+  <p class="crumb">拾光讲义 · 数学基石</p>
+  <h1>概率统计与信息论</h1>
+  <p class="lead">概率论为不确定性立下代数法则，统计学从有限样本反推数据规律，信息论则精准度量「不确定性有多少」以及「模型分布与真实分布差多远」。三者合流，构成了机器学习与计算机科学的底层语言。</p>
+  <p class="meta"><span><b>先修</b>　微积分、线性代数</span><span><b>建议用时</b>　4–6 小时精读与演算</span><span><b>学完你能</b>　严谨做贝叶斯更新、估算样本量界限、推导 MLE/MAP 与偏差—方差分解，并看透交叉熵的梯度优势</span></p>
+
+  <nav class="toc" aria-label="本讲义目录"><h2>目录</h2><ol>
+    <li><a href="#s1">条件概率、全概率与贝叶斯公式</a></li>
+    <li><a href="#s2">随机变量、期望线性性与协方差矩阵</a></li>
+    <li><a href="#s3">核心分布族与指数族直觉</a></li>
+    <li><a href="#s4">大数定律、中心极限定理与集中不等式</a></li>
+    <li><a href="#s5">最大似然估计（MLE）与最大后验估计（MAP）</a></li>
+    <li><a href="#s6">偏差—方差分解与泛化权衡</a></li>
+    <li><a href="#s7">香农信息量、熵与前缀编码下界</a></li>
+    <li><a href="#s8">交叉熵、KL 散度、互信息与分类损失</a></li>
+    <li><a href="#exercises">习题与解答</a></li>
+    <li><a href="#reading">延伸阅读</a></li>
+  </ol></nav>
+
+  <section id="s1">
+    <h2>条件概率、全概率与贝叶斯公式</h2>
+    <p>工程决策几乎总在不完备信息下发生。每当系统捕获一条新证据（异常日志、告警指标或阳性检测），样本空间就被限制在「证据成立」的子集上，概率质量必须重新归一化。贝叶斯公式正是这种「由果溯因」的精确更新法则。</p>
+
+    <div class="box def">
+      <p><strong>概率空间与条件概率</strong>：设 (<var>Ω</var>, ℱ, <var>P</var>) 为概率空间，<var>P</var> 满足非负性、<var>P</var>(<var>Ω</var>) = 1 与可列可加性。若 <var>P</var>(<var>B</var>) &gt; 0，事件 <var>A</var> 在已知 <var>B</var> 发生下的<strong>条件概率</strong>定义为：</p>
+      <div class="math"><var>P</var>(<var>A</var> | <var>B</var>) = <span class="frac"><span><var>P</var>(<var>A</var> ∩ <var>B</var>)</span><span><var>P</var>(<var>B</var>)</span></span></div>
+      <p>若 <var>P</var>(<var>A</var> ∩ <var>B</var>) = <var>P</var>(<var>A</var>)<var>P</var>(<var>B</var>)，称 <var>A</var> 与 <var>B</var> <strong>相互独立</strong>；若 <var>P</var>(<var>A</var> ∩ <var>B</var> | <var>C</var>) = <var>P</var>(<var>A</var> | <var>C</var>)<var>P</var>(<var>B</var> | <var>C</var>)，则称在给定 <var>C</var> 下<strong>条件独立</strong>。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>全概率公式与贝叶斯定理</strong>：设 {<var>H</var><sub><var>i</var></sub>}<sub><var>i</var>=1</sub><sup><var>k</var></sup> 为 <var>Ω</var> 的互斥完备划分且 <var>P</var>(<var>H</var><sub><var>i</var></sub>) &gt; 0，对任意 <var>P</var>(<var>E</var>) &gt; 0 的事件 <var>E</var>，将 <var>E</var> 拆分为 ⋃<sub><var>i</var></sub>(<var>E</var> ∩ <var>H</var><sub><var>i</var></sub>) 并应用乘法公式 <var>P</var>(<var>E</var> ∩ <var>H</var><sub><var>i</var></sub>) = <var>P</var>(<var>E</var> | <var>H</var><sub><var>i</var></sub>)<var>P</var>(<var>H</var><sub><var>i</var></sub>)，得：</p>
+      <div class="math"><var>P</var>(<var>E</var>) = ∑<sub><var>i</var>=1</sub><sup><var>k</var></sup> <var>P</var>(<var>E</var> | <var>H</var><sub><var>i</var></sub>)<var>P</var>(<var>H</var><sub><var>i</var></sub>)</div>
+      <div class="math"><var>P</var>(<var>H</var><sub><var>j</var></sub> | <var>E</var>) = <span class="frac"><span><var>P</var>(<var>E</var> | <var>H</var><sub><var>j</var></sub>)<var>P</var>(<var>H</var><sub><var>j</var></sub>)</span><span>∑<sub><var>i</var>=1</sub><sup><var>k</var></sup> <var>P</var>(<var>E</var> | <var>H</var><sub><var>i</var></sub>)<var>P</var>(<var>H</var><sub><var>i</var></sub>)</span></span></div>
+      <p>三项分别称为<strong>先验</strong> <var>P</var>(<var>H</var><sub><var>j</var></sub>)、<strong>似然</strong> <var>P</var>(<var>E</var> | <var>H</var><sub><var>j</var></sub>) 与<strong>后验</strong> <var>P</var>(<var>H</var><sub><var>j</var></sub> | <var>E</var>)。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题（低基础率检测的误报陷阱）</strong>：某存储集群硬盘存在潜伏故障（事件 <var>D</var>）的基础率为 <var>P</var>(<var>D</var>) = 0.002。预警系统灵敏度 <var>P</var>(+ | <var>D</var>) = 0.98，正常硬盘误报率 <var>P</var>(+ | ¬<var>D</var>) = 0.03。求：（1）单次报警下真正故障的概率；（2）用另一独立机制复检再报阳性的后验概率。</p>
+      <p><strong>解</strong>：（1）由全概率公式：<var>P</var>(+) = 0.98×0.002 + 0.03×0.998 = 0.00196 + 0.02994 = 0.03190。代入贝叶斯公式：</p>
+      <div class="math"><var>P</var>(<var>D</var> | +) = <span class="frac"><span>0.00196</span><span>0.03190</span></span> ≈ 0.061442　(6.14%)</div>
+      <p>虽然检测精度高达 97%–98%，真故障概率仍仅 6.14%，因为 99.8% 的正常盘基数放大了假阳性质量（0.02994 是 0.00196 的 15 倍）。</p>
+      <p>（2）将 0.061442 作为第二次独立复检的先验，再次贝叶斯更新：</p>
+      <div class="math"><var>P</var>(<var>D</var> | +<sub>1</sub>, +<sub>2</sub>) = <span class="frac"><span>0.98 × 0.061442</span><span>0.98 × 0.061442 + 0.03 × (1 − 0.061442)</span></span> ≈ 0.681376　(68.14%)</div>
+    </div>
+
+    <div class="box warn">
+      <p><strong>1. 检方谬误</strong>：混淆 <var>P</var>(+ | <var>D</var>) 与 <var>P</var>(<var>D</var> | +)，忽略了基础率比值 <var>P</var>(<var>D</var>)/<var>P</var>(+)。</p>
+      <p><strong>2. 独立 ≠ 条件独立</strong>：两个原本独立的故障原因，在观测到共同后果后往往产生「解释消除效应」而变得条件相关；反之亦然。</p>
+    </div>
+  </section>
+
+  <section id="s2">
+    <h2>随机变量、期望线性性与协方差矩阵</h2>
+    <p>随机变量把抽象事件映射为数值。其中<strong>期望线性性</strong>是算法与概率分析最锋利的武器——它完全不要求变量独立，常能把复杂的耦合计数瞬间化简为一行加法；而<strong>协方差矩阵</strong>则刻画了多维随机向量各分量之间的二阶联动结构。</p>
+
+    <div class="box def">
+      <p><strong>期望、方差与协方差矩阵</strong>：离散随机变量的期望 <var>E</var>[<var>X</var>] = ∑<sub><var>x</var></sub> <var>xP</var>(<var>X</var>=<var>x</var>)（连续型换为积分 ∫<var>xf</var>(<var>x</var>)d<var>x</var>）。方差 Var(<var>X</var>) = <var>E</var>[(<var>X</var>−<var>E</var>[<var>X</var>])<sup>2</sup>] = <var>E</var>[<var>X</var><sup>2</sup>] − (<var>E</var>[<var>X</var>])<sup>2</sup>，协方差 Cov(<var>X</var>, <var>Y</var>) = <var>E</var>[(<var>X</var>−<var>E</var>[<var>X</var>])(<var>Y</var>−<var>E</var>[<var>Y</var>])]。对 <var>d</var> 维随机向量 <var>x</var>（均值 <var>μ</var>），其<strong>协方差矩阵</strong>定义为：</p>
+      <div class="math"><var>Σ</var> = <var>E</var>[(<var>x</var> − <var>μ</var>)(<var>x</var> − <var>μ</var>)<sup>⊤</sup>],　<var>Σ</var><sub><var>ij</var></sub> = Cov(<var>X</var><sub><var>i</var></sub>, <var>X</var><sub><var>j</var></sub>)</div>
+    </div>
+
+    <div class="box thm">
+      <p><strong>期望线性性（无需独立假设）</strong>：对任意常数 <var>a</var>, <var>b</var> 与同一概率空间上的任意随机变量 <var>X</var>, <var>Y</var>，恒有 <var>E</var>[<var>aX</var>+<var>bY</var>] = <var>aE</var>[<var>X</var>] + <var>bE</var>[<var>Y</var>]。</p>
+      <p><strong>推导</strong>：按联合分布展开：∑<sub><var>x</var>,<var>y</var></sub>(<var>ax</var>+<var>by</var>)<var>P</var>(<var>x</var>,<var>y</var>) = <var>a</var>∑<sub><var>x</var></sub><var>x</var>(∑<sub><var>y</var></sub><var>P</var>(<var>x</var>,<var>y</var>)) + <var>b</var>∑<sub><var>y</var></sub><var>y</var>(∑<sub><var>x</var></sub><var>P</var>(<var>x</var>,<var>y</var>)) = <var>aE</var>[<var>X</var>] + <var>bE</var>[<var>Y</var>]，全程未用独立性（连续型由 Fubini 定理同理）。</p>
+      <p><strong>协方差矩阵半正定性</strong>：对任意 <var>a</var> ∈ ℝ<sup><var>d</var></sup>，标量组合 <var>Z</var> = <var>a</var><sup>⊤</sup><var>x</var> 满足：</p>
+      <div class="math">Var(<var>a</var><sup>⊤</sup><var>x</var>) = <var>E</var>[(<var>a</var><sup>⊤</sup>(<var>x</var>−<var>μ</var>))<sup>2</sup>] = <var>a</var><sup>⊤</sup><var>Σa</var> ≥ 0</div>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 1（帽子配对问题：非独立下的期望与方差）</strong>：<var>n</var> 顶帽子均匀随机打乱后发给 <var>n</var> 位客人，记拿对帽子的人数为 <var>X</var>。求 <var>E</var>[<var>X</var>] 与 Var(<var>X</var>)，并以 <var>n</var> = 5 检验。</p>
+      <p><strong>解</strong>：设示性变量 <var>I</var><sub><var>i</var></sub> = 1 表示第 <var>i</var> 人拿对（否则为 0），则 <var>X</var> = ∑<sub><var>i</var>=1</sub><sup><var>n</var></sup> <var>I</var><sub><var>i</var></sub>。各 <var>I</var><sub><var>i</var></sub> <strong>并不独立</strong>（前 <var>n</var>−1 人全对时第 <var>n</var> 人必对），但边缘概率均为 <var>E</var>[<var>I</var><sub><var>i</var></sub>] = 1/<var>n</var>。由期望线性性：</p>
+      <div class="math"><var>E</var>[<var>X</var>] = ∑<sub><var>i</var>=1</sub><sup><var>n</var></sup> <var>E</var>[<var>I</var><sub><var>i</var></sub>] = <var>n</var> × <span class="frac"><span>1</span><span><var>n</var></span></span> = 1</div>
+      <p>计算方差需计入协方差：对 <var>i</var> ≠ <var>j</var>，<var>P</var>(<var>I</var><sub><var>i</var></sub>=1, <var>I</var><sub><var>j</var></sub>=1) = 1/(<var>n</var>(<var>n</var>−1))，故 Cov(<var>I</var><sub><var>i</var></sub>, <var>I</var><sub><var>j</var></sub>) = 1/(<var>n</var>(<var>n</var>−1)) − 1/<var>n</var><sup>2</sup> = 1/(<var>n</var><sup>2</sup>(<var>n</var>−1))。又 Var(<var>I</var><sub><var>i</var></sub>) = (<var>n</var>−1)/<var>n</var><sup>2</sup>，对 <var>n</var> ≥ 2 有：</p>
+      <div class="math">Var(<var>X</var>) = <var>n</var>·<span class="frac"><span><var>n</var>−1</span><span><var>n</var><sup>2</sup></span></span> + <var>n</var>(<var>n</var>−1)·<span class="frac"><span>1</span><span><var>n</var><sup>2</sup>(<var>n</var>−1)</span></span> = <span class="frac"><span><var>n</var>−1</span><span><var>n</var></span></span> + <span class="frac"><span>1</span><span><var>n</var></span></span> = 1</div>
+      <p>对 <var>n</var> = 5（5! = 120 种排列）穷举可得精确值：<var>E</var>[<var>X</var>] = 1.0000，Cov(<var>I</var><sub>1</sub>, <var>I</var><sub>2</sub>) = 0.0100，Var(<var>X</var>) = 1.0000。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 2（协方差矩阵的二次型运算）</strong>：已知 (<var>X</var><sub>1</sub>, <var>X</var><sub>2</sub>)<sup>⊤</sup> 的协方差矩阵为 <var>Σ</var> = [[4, 3], [3, 9]]，求 <var>Z</var> = 2<var>X</var><sub>1</sub> − <var>X</var><sub>2</sub> 的方差。</p>
+      <p><strong>解</strong>：取系数向量 <var>a</var> = (2, −1)<sup>⊤</sup>，则 Var(<var>Z</var>) = <var>a</var><sup>⊤</sup><var>Σa</var> = 4×4 + 2×2×(−1)×3 + 1×9 = 16 − 12 + 9 = 13。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>1. 误以为方差也线性</strong>：Var(<var>X</var>+<var>Y</var>) = Var(<var>X</var>)+Var(<var>Y</var>)+2Cov(<var>X</var>,<var>Y</var>)，且 Var(<var>aX</var>) = <var>a</var><sup>2</sup>Var(<var>X</var>)。</p>
+      <p><strong>2. 不相关 ≠ 独立</strong>：若 <var>X</var> ~ Uniform(−1,1) 且 <var>Y</var> = <var>X</var><sup>2</sup>，则 Cov(<var>X</var>,<var>Y</var>) = 0，但 <var>Y</var> 完全由 <var>X</var> 决定。</p>
+    </div>
+  </section>
+
+  <section id="s3">
+    <h2>核心分布族与指数族直觉</h2>
+    <p>伯努利、二项、泊松与高斯分布分别刻画了「单次成败」「定长成功计数」「稀疏到达」与「多维连续噪声」。更统一的是，它们都是<strong>指数族（Exponential Family）</strong>的特例，从而天然拥有充分统计量与凸对数配分函数。</p>
+
+    <div class="box def">
+      <p><strong>核心概率分布</strong>：</p>
+      <p>• <strong>伯努利 Bern(<var>p</var>)</strong>：<var>P</var>(<var>X</var>=<var>x</var>) = <var>p</var><sup><var>x</var></sup>(1−<var>p</var>)<sup>1−<var>x</var></sup>（<var>x</var> ∈ {0,1}），均值 <var>p</var>，方差 <var>p</var>(1−<var>p</var>)。</p>
+      <p>• <strong>二项 Bin(<var>n</var>, <var>p</var>)</strong>：<var>P</var>(<var>X</var>=<var>k</var>) = C(<var>n</var>,<var>k</var>)<var>p</var><sup><var>k</var></sup>(1−<var>p</var>)<sup><var>n</var>−<var>k</var></sup>，均值 <var>np</var>，方差 <var>np</var>(1−<var>p</var>)。</p>
+      <p>• <strong>泊松 Pois(<var>λ</var>)</strong>：<var>P</var>(<var>X</var>=<var>k</var>) = e<sup>−<var>λ</var></sup><var>λ</var><sup><var>k</var></sup>/<var>k</var>!（<var>k</var> = 0,1,2,…），均值与方差均为 <var>λ</var>。</p>
+      <p>• <strong>多元高斯 𝒩(<var>μ</var>, <var>Σ</var>)</strong>（<var>d</var> 维正定协方差 <var>Σ</var>，一元特例即 (2π<var>σ</var><sup>2</sup>)<sup>−1/2</sup>exp(−(<var>x</var>−<var>μ</var>)<sup>2</sup>/(2<var>σ</var><sup>2</sup>))）：</p>
+      <div class="math"><var>p</var>(<var>x</var>) = <span class="frac"><span>1</span><span>(2π)<sup><var>d</var>/2</sup>|<var>Σ</var>|<sup>1/2</sup></span></span> exp(−<span class="frac"><span>1</span><span>2</span></span>(<var>x</var>−<var>μ</var>)<sup>⊤</sup><var>Σ</var><sup>−1</sup>(<var>x</var>−<var>μ</var>))</div>
+    </div>
+
+    <div class="box thm">
+      <p><strong>泊松极限定理</strong>：当 <var>n</var> → ∞、<var>p</var> → 0 且 <var>np</var> = <var>λ</var> 恒定时，Bin(<var>n</var>,<var>p</var>) 收敛到 Pois(<var>λ</var>)。</p>
+      <p><strong>推导</strong>：将 <var>p</var> = <var>λ</var>/<var>n</var> 代入 C(<var>n</var>,<var>k</var>)<var>p</var><sup><var>k</var></sup>(1−<var>p</var>)<sup><var>n</var>−<var>k</var></sup>，整理为：</p>
+      <div class="math"><var>P</var>(<var>X</var>=<var>k</var>) = <span class="frac"><span><var>λ</var><sup><var>k</var></sup></span><span><var>k</var>!</span></span> · ∏<sub><var>j</var>=0</sub><sup><var>k</var>−1</sup>(1 − <span class="frac"><span><var>j</var></span><span><var>n</var></span></span>) · (1 − <span class="frac"><span><var>λ</var></span><span><var>n</var></span></span>)<sup><var>n</var></sup> · (1 − <span class="frac"><span><var>λ</var></span><span><var>n</var></span></span>)<sup>−<var>k</var></sup> → <span class="frac"><span>e<sup>−<var>λ</var></sup><var>λ</var><sup><var>k</var></sup></span><span><var>k</var>!</span></span></div>
+    </div>
+
+    <p><strong>指数族直觉</strong>：上述分布都能写成标准形式 <var>p</var>(<var>x</var>|<var>η</var>) = <var>h</var>(<var>x</var>)exp(<var>η</var><sup>⊤</sup><var>T</var>(<var>x</var>) − <var>A</var>(<var>η</var>))。例如伯努利中自然参数 <var>η</var> = ln(<var>p</var>/(1−<var>p</var>)) 正是逻辑回归预测的 logit；对数配分函数 <var>A</var>(<var>η</var>) 的梯度与海森矩阵恰好分别是充分统计量 <var>T</var>(<var>x</var>) 的均值与协方差，这保证了指数族最大似然估计的全局凸性。</p>
+
+    <div class="box ex">
+      <p><strong>例题 1（二项与泊松近似）</strong>：某服务每秒处理 <var>n</var> = 20 个子任务，单个超时概率 <var>p</var> = 0.1（<var>λ</var> = 2.0）。比较 Bin(20, 0.1) 与 Pois(2.0)：</p>
+      <table>
+        <thead><tr><th><var>k</var></th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th></tr></thead>
+        <tbody>
+          <tr><td>Bin(20, 0.1)</td><td>0.12158</td><td>0.27017</td><td>0.28518</td><td>0.19012</td><td>0.08978</td></tr>
+          <tr><td>Pois(2.0)</td><td>0.13534</td><td>0.27067</td><td>0.27067</td><td>0.18045</td><td>0.09022</td></tr>
+          <tr><td>绝对偏差</td><td>0.01376</td><td>0.00050</td><td>0.01451</td><td>0.00967</td><td>0.00044</td></tr>
+        </tbody>
+      </table>
+      <p><strong>例题 2（二元高斯条件分布）</strong>：设 (<var>X</var><sub>1</sub>,<var>X</var><sub>2</sub>)<sup>⊤</sup> ~ 𝒩((1,2)<sup>⊤</sup>, [[4, 1.2], [1.2, 1]])。当观测到 <var>X</var><sub>1</sub> = 3 时，由高斯条件公式 <var>μ</var><sub>2|1</sub> = <var>μ</var><sub>2</sub> + <var>Σ</var><sub>21</sub><var>Σ</var><sub>11</sub><sup>−1</sup>(<var>x</var><sub>1</sub>−<var>μ</var><sub>1</sub>) 与 <var>Σ</var><sub>2|1</sub> = <var>Σ</var><sub>22</sub> − <var>Σ</var><sub>21</sub><var>Σ</var><sub>11</sub><sup>−1</sup><var>Σ</var><sub>12</sub> 得：</p>
+      <div class="math"><var>E</var>[<var>X</var><sub>2</sub>|<var>X</var><sub>1</sub>=3] = 2 + <span class="frac"><span>1.2</span><span>4</span></span>(3−1) = 2.60,　Var(<var>X</var><sub>2</sub>|<var>X</var><sub>1</sub>=3) = 1 − <span class="frac"><span>1.2<sup>2</sup></span><span>4</span></span> = 0.64</div>
+    </div>
+
+    <div class="box warn">
+      <p><strong>1. 奇异协方差</strong>：若特征共线导致 <var>Σ</var> 不可逆，必须做降维或加微小对角正则 <var>Σ</var>+<var>εI</var>。</p>
+      <p><strong>2. 轻尾陷阱</strong>：高斯分布尾部呈 exp(−<var>z</var><sup>2</sup>/2) 衰减，强行拟合网络延迟等重尾数据会严重低估极端值概率。</p>
+    </div>
+  </section>
+
+  <section id="s4">
+    <h2>大数定律、中心极限定理与集中不等式</h2>
+    <p>大数定律与中心极限定理刻画了样本量 <var>n</var> → ∞ 时的渐近行为，而统计学习与工程采样真正需要的是<strong>有限样本下</strong>的确定性概率界：马尔可夫、切比雪夫与霍夫丁不等式逐级收紧了这一误差上界。</p>
+
+    <div class="box def">
+      <p><strong>极限定理</strong>：设 <var>X</var><sub>1</sub>,…,<var>X</var><sub><var>n</var></sub> 为 i.i.d. 随机变量，均值 <var>μ</var>、方差 <var>σ</var><sup>2</sup> &lt; ∞，样本均值 <var>X̄</var><sub><var>n</var></sub> = (<var>X</var><sub>1</sub>+…+<var>X</var><sub><var>n</var></sub>)/<var>n</var>。</p>
+      <p>• <strong>弱大数定律（WLLN）</strong>：对任意 <var>ε</var> &gt; 0，lim<sub><var>n</var>→∞</sub> <var>P</var>(|<var>X̄</var><sub><var>n</var></sub> − <var>μ</var>| ≥ <var>ε</var>) = 0。</p>
+      <p>• <strong>中心极限定理（CLT）</strong>：√<var>n</var>(<var>X̄</var><sub><var>n</var></sub> − <var>μ</var>)/<var>σ</var> 依分布收敛到标准正态分布 𝒩(0, 1)。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>集中不等式推导链（Markov → Chebyshev → Hoeffding）</strong>：</p>
+      <p><strong>1. Markov 不等式</strong>：对非负变量 <var>Y</var> ≥ 0 及 <var>a</var> &gt; 0，因 <var>Y</var> ≥ <var>a</var>·𝕀(<var>Y</var> ≥ <var>a</var>)，两边取期望即得 <var>P</var>(<var>Y</var> ≥ <var>a</var>) ≤ <var>E</var>[<var>Y</var>]/<var>a</var>。</p>
+      <p><strong>2. Chebyshev 不等式</strong>：令 <var>Y</var> = (<var>X</var> − <var>μ</var>)<sup>2</sup> ≥ 0、<var>a</var> = <var>ε</var><sup>2</sup>，代入 Markov 不等式得 <var>P</var>(|<var>X</var>−<var>μ</var>| ≥ <var>ε</var>) ≤ <var>σ</var><sup>2</sup>/<var>ε</var><sup>2</sup>。用于 <var>X̄</var><sub><var>n</var></sub>（方差 <var>σ</var><sup>2</sup>/<var>n</var>）得 <var>P</var>(|<var>X̄</var><sub><var>n</var></sub>−<var>μ</var>| ≥ <var>ε</var>) ≤ <var>σ</var><sup>2</sup>/(<var>nε</var><sup>2</sup>)，立证弱大数定律。</p>
+      <p><strong>3. Hoeffding 不等式</strong>：当 <var>X</var><sub><var>i</var></sub> ∈ [<var>a</var><sub><var>i</var></sub>, <var>b</var><sub><var>i</var></sub>] 独立且有界时，利用 Chernoff 指数矩技巧（对 <var>t</var> &gt; 0 对 exp(<var>t</var>(<var>X̄</var><sub><var>n</var></sub>−<var>μ</var>)) 用 Markov），结合 Hoeffding 引理 <var>E</var>[e<sup><var>s</var>(<var>X</var><sub><var>i</var></sub>−<var>μ</var>)</sup>] ≤ exp(<var>s</var><sup>2</sup>(<var>b</var><sub><var>i</var></sub>−<var>a</var><sub><var>i</var></sub>)<sup>2</sup>/8)，对 <var>t</var> 优化并合并双侧即得指数衰减上界：</p>
+      <div class="math"><var>P</var>(|<var>X̄</var><sub><var>n</var></sub> − <var>μ</var>| ≥ <var>ε</var>) ≤ 2 exp(− <span class="frac"><span>2<var>n</var><sup>2</sup><var>ε</var><sup>2</sup></span><span>∑<sub><var>i</var>=1</sub><sup><var>n</var></sup> (<var>b</var><sub><var>i</var></sub> − <var>a</var><sub><var>i</var></sub>)<sup>2</sup></span></span>)</div>
+      <p>当 <var>X</var><sub><var>i</var></sub> ∈ [0, 1] 时右端简化为 2 exp(−2<var>nε</var><sup>2</sup>)。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题（民调与 A/B 测试样本量手算）</strong>：欲通过独立抽样估计未知比例 <var>p</var> ∈ [0, 1]，要求误差不超过 <var>ε</var> = 0.03、置信水平 95%（<var>δ</var> = 0.05）。对比切比雪夫、霍夫丁与 CLT 所需样本量 <var>n</var>。</p>
+      <p><strong>解</strong>：最坏方差 <var>p</var>(1−<var>p</var>) ≤ 1/4（在 <var>p</var> = 0.5 取到），且 <var>X</var><sub><var>i</var></sub> ∈ [0, 1]。</p>
+      <div class="math">切比雪夫：1/(4<var>n</var>×0.03<sup>2</sup>) ≤ 0.05　⇒　<var>n</var> ≥ 1/0.00018 = 5555.56　⇒　<var>n</var> = 5556</div>
+      <div class="math">霍夫丁：2 exp(−2<var>n</var>×0.03<sup>2</sup>) ≤ 0.05　⇒　<var>n</var> ≥ ln(40)/0.0018 ≈ 2049.38　⇒　<var>n</var> = 2050</div>
+      <div class="math">CLT 近似：1.96 × 0.5 / √<var>n</var> ≤ 0.03　⇒　<var>n</var> ≥ (0.98/0.03)<sup>2</sup> ≈ 1067.11　⇒　<var>n</var> = 1068</div>
+      <p>可见民调约 1100 人的经验数字源于 CLT，而需要无条件严格 PAC 保证时只需 2050 样本，远优于切比雪夫的 5556。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>1. 无矩分布的极限失效</strong>：柯西分布没有期望与方差，其样本均值永不收敛，不满足大数定律与 CLT。</p>
+      <p><strong>2. 马尔可夫的非负前提</strong>：若随机变量可取负值，直接套用 <var>P</var>(<var>Y</var> ≥ <var>a</var>) ≤ <var>E</var>[<var>Y</var>]/<var>a</var> 毫无意义。</p>
+    </div>
+  </section>
+
+  <section id="s5">
+    <h2>最大似然估计（MLE）与最大后验估计（MAP）</h2>
+    <p>给定观测数据集 𝒟 = {<var>x</var><sub>1</sub>,…,<var>x</var><sub><var>n</var></sub>}，MLE 寻找使当前数据出现概率最大的参数 <var>θ</var>；而 MAP 在此基础上乘入先验分布 <var>p</var>(<var>θ</var>)，恰好对应机器学习中的「损失函数 + 正则项」。</p>
+
+    <div class="box def">
+      <p><strong>MLE 与 MAP</strong>：在 i.i.d. 假设下，对数似然为 ℓ(<var>θ</var>) = ∑<sub><var>i</var>=1</sub><sup><var>n</var></sup> ln <var>p</var>(<var>x</var><sub><var>i</var></sub> | <var>θ</var>)。</p>
+      <div class="math"><var>θ̂</var><sub>MLE</sub> = arg max<sub><var>θ</var></sub> ∑<sub><var>i</var>=1</sub><sup><var>n</var></sup> ln <var>p</var>(<var>x</var><sub><var>i</var></sub> | <var>θ</var>),　<var>θ̂</var><sub>MAP</sub> = arg max<sub><var>θ</var></sub> [∑<sub><var>i</var>=1</sub><sup><var>n</var></sup> ln <var>p</var>(<var>x</var><sub><var>i</var></sub> | <var>θ</var>) + ln <var>p</var>(<var>θ</var>)]</div>
+    </div>
+
+    <div class="box thm">
+      <p><strong>高斯先验等价于 L2 正则化（Ridge 回归）</strong>：设回归模型 <var>y</var><sub><var>i</var></sub> | <var>x</var><sub><var>i</var></sub>, <var>w</var> ~ 𝒩(<var>w</var><sup>⊤</sup><var>x</var><sub><var>i</var></sub>, <var>σ</var><sup>2</sup>)，且权重先验 <var>w</var> ~ 𝒩(0, <var>τ</var><sup>2</sup><var>I</var>)。最小化负对数后验 −ln <var>p</var>(<var>w</var> | <var>X</var>, <var>y</var>) 等价于最小化：</p>
+      <div class="math">ℒ<sub>MAP</sub>(<var>w</var>) = <span class="frac"><span>1</span><span>2<var>σ</var><sup>2</sup></span></span> ∑<sub><var>i</var>=1</sub><sup><var>n</var></sup> (<var>y</var><sub><var>i</var></sub> − <var>w</var><sup>⊤</sup><var>x</var><sub><var>i</var></sub>)<sup>2</sup> + <span class="frac"><span>1</span><span>2<var>τ</var><sup>2</sup></span></span> ‖<var>w</var>‖<sub>2</sub><sup>2</sup></div>
+      <p>两边同乘 2<var>σ</var><sup>2</sup> 即得经典 L2 正则目标 ‖<var>y</var>−<var>Xw</var>‖<sub>2</sub><sup>2</sup> + <var>λ</var>‖<var>w</var>‖<sub>2</sub><sup>2</sup>，其中正则强度 <var>λ</var> = <var>σ</var><sup>2</sup>/<var>τ</var><sup>2</sup>。噪声方差 <var>σ</var><sup>2</sup> 越大或先验方差 <var>τ</var><sup>2</sup> 越紧凑，<var>λ</var> 就越大（若改用拉普拉斯先验，则对应 L1 正则）。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 1（一元高斯均值 MLE vs MAP）</strong>：已知噪声 <var>σ</var> = 1.0，观测样本 [2.1, 2.5, 1.9, 2.3]（<var>n</var> = 4, <var>x̄</var> = 2.2）。若先验 <var>μ</var> ~ 𝒩(0, 0.5<sup>2</sup>)（<var>τ</var><sup>2</sup> = 0.25），则 <var>μ̂</var><sub>MLE</sub> = <var>x̄</var> = 2.20，而令导数为零得 MAP 估计：</p>
+      <div class="math"><var>μ̂</var><sub>MAP</sub> = <span class="frac"><span><var>nx̄</var>/<var>σ</var><sup>2</sup> + 0/<var>τ</var><sup>2</sup></span><span><var>n</var>/<var>σ</var><sup>2</sup> + 1/<var>τ</var><sup>2</sup></span></span> = <span class="frac"><span>4×2.2</span><span>4 + 4</span></span> = 1.10</div>
+      <p><strong>例题 2（Beta-二项估计）</strong>：抛硬币 <var>n</var> = 10 次得 <var>k</var> = 8 次正面。MLE 为 8/10 = 0.8000；若施加先验 Beta(3, 3)，后验为 Beta(11, 5)，其众数 <var>p̂</var><sub>MAP</sub> = (8+3−1)/(10+3+3−2) = 10/14 ≈ 0.7143。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>1. 小样本 MLE 零概率崩溃</strong>：3 次全正面时 MLE 给出 <var>p̂</var> = 1.0，此时必须依靠 MAP 或拉普拉斯平滑。</p>
+      <p><strong>2. MAP 仍是点估计</strong>：MAP 取后验峰顶，丢弃了后验分布的宽度，且在非线性重参数化下峰顶位置会随雅可比行列式偏移。</p>
+    </div>
+  </section>
+
+  <section id="s6">
+    <h2>偏差—方差分解与泛化权衡</h2>
+    <p>把测试集上的期望平方误差拆解为三项，就能一目了然地分辨模型是在「表达能力不足（高偏差）」，还是在「对训练采样过度敏感（高方差）」。</p>
+
+    <div class="box def">
+      <p><strong>设定</strong>：真实数据满足 <var>y</var> = <var>f</var>(<var>x</var>) + <var>ε</var>，<var>E</var>[<var>ε</var>] = 0，Var(<var>ε</var>) = <var>σ</var><sup>2</sup> 且独立于训练集 𝒟。记由 𝒟 训练出的随机预测器为 <var>f̂</var><sub>𝒟</sub>(<var>x</var>)，期望预测为 <var>f̄</var>(<var>x</var>) = <var>E</var><sub>𝒟</sub>[<var>f̂</var><sub>𝒟</sub>(<var>x</var>)]。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>定理（偏差—方差分解）</strong>：在固定测试点 <var>x</var> 处，期望平方误差可精确分解为：</p>
+      <div class="math"><var>E</var><sub>𝒟,<var>ε</var></sub>[(<var>y</var> − <var>f̂</var>)<sup>2</sup>] = (<var>f̄</var> − <var>f</var>)<sup>2</sup> + <var>E</var><sub>𝒟</sub>[(<var>f̂</var> − <var>f̄</var>)<sup>2</sup>] + <var>σ</var><sup>2</sup> = Bias<sup>2</sup> + Var + <var>σ</var><sup>2</sup></div>
+      <p><strong>完整代数推导</strong>：先展开 (<var>y</var> − <var>f̂</var>) = (<var>f</var> − <var>f̂</var>) + <var>ε</var>，利用 <var>E</var>[<var>ε</var>] = 0 且 <var>ε</var> 独立于 𝒟：</p>
+      <div class="math"><var>E</var>[(<var>y</var> − <var>f̂</var>)<sup>2</sup>] = <var>E</var><sub>𝒟</sub>[(<var>f</var> − <var>f̂</var>)<sup>2</sup>] + 2<var>E</var><sub>𝒟</sub>[<var>f</var>−<var>f̂</var>]<var>E</var>[<var>ε</var>] + <var>E</var>[<var>ε</var><sup>2</sup>] = <var>E</var><sub>𝒟</sub>[(<var>f</var> − <var>f̂</var>)<sup>2</sup>] + <var>σ</var><sup>2</sup></div>
+      <p>再将 (<var>f</var> − <var>f̂</var>) 拆为 (<var>f</var> − <var>f̄</var>) + (<var>f̄</var> − <var>f̂</var>) 展开平方：</p>
+      <div class="math"><var>E</var><sub>𝒟</sub>[(<var>f</var> − <var>f̂</var>)<sup>2</sup>] = (<var>f</var> − <var>f̄</var>)<sup>2</sup> + <var>E</var><sub>𝒟</sub>[(<var>f̄</var> − <var>f̂</var>)<sup>2</sup>] + 2(<var>f</var> − <var>f̄</var>)·<var>E</var><sub>𝒟</sub>[<var>f̄</var> − <var>f̂</var>]</div>
+      <p>因为 <var>E</var><sub>𝒟</sub>[<var>f̄</var> − <var>f̂</var>] = <var>f̄</var> − <var>E</var><sub>𝒟</sub>[<var>f̂</var>] = 0，交叉项精确消失，证毕。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题（多项式回归 NumPy 模拟验证）</strong>：真实函数 <var>f</var>(<var>x</var>) = sin(2π<var>x</var>)，噪声 <var>σ</var> = 0.3（<var>σ</var><sup>2</sup> = 0.09）。每次采样 <var>n</var> = 20 个训练点拟合 1、3、5、9 阶多项式，重复 800 次统计测试网格上的 Bias<sup>2</sup>、Var 与经验 MSE：</p>
+      <pre><code class="language-python">import numpy as np
+
+rng = np.random.default_rng(42)
+sigma_noise = 0.3
+x_test = np.linspace(0.05, 0.95, 100)
+y_true = np.sin(2 * np.pi * x_test)
+n_train, n_trials = 20, 800
+
+for deg in [1, 3, 5, 9]:
+    preds = np.zeros((n_trials, len(x_test)))
+    for t in range(n_trials):
+        x_tr = rng.uniform(0, 1, size=n_train)
+        y_tr = np.sin(2 * np.pi * x_tr) + rng.normal(0, sigma_noise, size=n_train)
+        preds[t] = np.polyval(np.polyfit(x_tr, y_tr, deg), x_test)
+    bias2 = np.mean((preds.mean(axis=0) - y_true) ** 2)
+    var = np.mean(np.var(preds, axis=0))
+    noise2 = sigma_noise ** 2
+    y_noisy = y_true + rng.normal(0, sigma_noise, size=(n_trials, len(x_test)))
+    emp_mse = np.mean((y_noisy - preds) ** 2)
+    print(f"deg={deg}: Bias^2={bias2:.4f}, Var={var:.4f}, Noise={noise2:.4f}, "
+          f"Sum={bias2+var+noise2:.4f}, EmpMSE={emp_mse:.4f}")</code></pre>
+      <table>
+        <thead><tr><th>阶数</th><th>Bias<sup>2</sup></th><th>Var</th><th><var>σ</var><sup>2</sup></th><th>理论和</th><th>实测 EmpMSE</th></tr></thead>
+        <tbody>
+          <tr><td>deg = 1（欠拟合）</td><td>0.1506</td><td>0.0311</td><td>0.0900</td><td>0.2718</td><td>0.2725</td></tr>
+          <tr><td>deg = 3（最佳点）</td><td>0.0026</td><td>0.0227</td><td>0.0900</td><td>0.1153</td><td>0.1146</td></tr>
+          <tr><td>deg = 5（方差抬头）</td><td>0.0000</td><td>0.0640</td><td>0.0900</td><td>0.1540</td><td>0.1526</td></tr>
+          <tr><td>deg = 9（过拟合爆炸）</td><td>2.0490</td><td>3275.8590</td><td>0.0900</td><td>3277.9981</td><td>3278.0232</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="box warn">
+      <p><strong>1. 机械认为高阶模型偏差必降</strong>：样本有限且病态（如 deg=9 用 20 个点）时，边界剧烈震荡甚至会让平均预测偏离真实曲线（Bias<sup>2</sup> 升至 2.0490）。</p>
+      <p><strong>2. 忽视正则化的双向权衡</strong>：L2 正则通过微增偏差换取方差大幅下降，整体 MSE 往往更低。</p>
+    </div>
+  </section>
+
+  <section id="s7">
+    <h2>香农信息量、熵与前缀编码下界</h2>
+    <p>信息量度量的是「看到一个结果有多令人惊讶」，而香农熵则是平均惊讶度——同时也是任何无损二进制前缀编码都无法突破的平均码长理论下界。</p>
+
+    <div class="box def">
+      <p><strong>自信息量与香农熵</strong>：设离散分布为 <var>P</var>(<var>X</var>=<var>x</var><sub><var>i</var></sub>) = <var>p</var><sub><var>i</var></sub>（<var>i</var> = 1,…,<var>m</var>）。自信息为 <var>I</var>(<var>x</var><sub><var>i</var></sub>) = −log<sub>2</sub> <var>p</var><sub><var>i</var></sub>（单位 bits），<strong>香农熵</strong>（约定 0 log<sub>2</sub> 0 = 0）定义为：</p>
+      <div class="math"><var>H</var>(<var>X</var>) = −∑<sub><var>i</var>=1</sub><sup><var>m</var></sup> <var>p</var><sub><var>i</var></sub> log<sub>2</sub> <var>p</var><sub><var>i</var></sub></div>
+    </div>
+
+    <div class="box thm">
+      <p><strong>唯一性公理与前缀编码定理</strong>：</p>
+      <p>1. <strong>香农公理</strong>：满足（a）对 <var>p</var><sub><var>i</var></sub> 连续；（b）等概率 <var>f</var>(<var>m</var>) = <var>H</var>(1/<var>m</var>,…,1/<var>m</var>) 随 <var>m</var> 递增；（c）分组可加性 <var>H</var>(<var>p</var><sub>1</sub>,<var>p</var><sub>2</sub>,<var>p</var><sub>3</sub>) = <var>H</var>(<var>p</var><sub>1</sub>+<var>p</var><sub>2</sub>,<var>p</var><sub>3</sub>) + (<var>p</var><sub>1</sub>+<var>p</var><sub>2</sub>)<var>H</var>(<var>p</var><sub>1</sub>/(<var>p</var><sub>1</sub>+<var>p</var><sub>2</sub>), <var>p</var><sub>2</sub>/(<var>p</var><sub>1</sub>+<var>p</var><sub>2</sub>)) 的函数，必先在等概率上锁定 <var>f</var>(<var>m</var>) = <var>K</var> log <var>m</var>，进而唯一导出 <var>H</var>(<var>P</var>) = −<var>K</var>∑<var>p</var><sub><var>i</var></sub> log <var>p</var><sub><var>i</var></sub>。</p>
+      <p>2. <strong>信源编码下界</strong>：任意二进制前缀码的码长 <var>l</var><sub><var>i</var></sub> 必满足 Kraft 不等式 ∑2<sup>−<var>l</var><sub><var>i</var></sub></sup> ≤ 1，结合霍夫曼（Huffman）编码最优性有：</p>
+      <div class="math"><var>H</var>(<var>X</var>) ≤ <var>E</var>[<var>L</var>] = ∑<sub><var>i</var>=1</sub><sup><var>m</var></sup> <var>p</var><sub><var>i</var></sub><var>l</var><sub><var>i</var></sub> &lt; <var>H</var>(<var>X</var>) + 1</div>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题（二进与非二进分布算例）</strong>：</p>
+      <p>（1）分布 <var>P</var> = (1/2, 1/4, 1/8, 1/8)：熵 <var>H</var>(<var>P</var>) = 0.5×1 + 0.25×2 + 0.125×3 + 0.125×3 = 1.7500 bits。前缀码 <code>0, 10, 110, 111</code> 满足 Kraft 和 = 1 且平均码长恰好为 1.7500 bits（比定长 2-bit 省 0.25 bits）。</p>
+      <p>（2）非二进分布 <var>Q</var> = (0.7, 0.2, 0.1)：<var>H</var>(<var>Q</var>) = −(0.7 log<sub>2</sub> 0.7 + 0.2 log<sub>2</sub> 0.2 + 0.1 log<sub>2</sub> 0.1) ≈ 1.1568 bits；霍夫曼码 <code>0, 10, 11</code> 均长 <var>E</var>[<var>L</var>] = 1×0.7 + 2×0.2 + 2×0.1 = 1.3000 bits，落在 [1.1568, 2.1568) 内。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>1. 连续微分熵可以为负</strong>：离散熵恒非负，但连续微分熵 −∫<var>f</var>(<var>x</var>)ln <var>f</var>(<var>x</var>)d<var>x</var> 可取负值（如 Uniform(0, 0.1) 为 ln 0.1 ≈ −2.30）。</p>
+      <p><strong>2. 熵与数值大小无关</strong>：只取决于概率权重，把取值全部乘以 100 不会改变香农熵。</p>
+    </div>
+  </section>
+
+  <section id="s8">
+    <h2>交叉熵、KL 散度、互信息与分类损失</h2>
+    <p>若真实分布为 <var>P</var>，却误用基于模型分布 <var>Q</var> 设计的最优编码来压缩数据，平均多浪费出来的比特数正是 <strong>KL 散度</strong>。吉布斯不等式保证了这种浪费永远非负，而交叉熵的链式求导法则更揭示了为何分类神经网络离不开它。</p>
+
+    <div class="box def">
+      <p><strong>交叉熵、KL 散度与互信息</strong>（设 <var>p</var><sub><var>i</var></sub> &gt; 0 时 <var>q</var><sub><var>i</var></sub> &gt; 0）：</p>
+      <div class="math"><var>H</var>(<var>P</var>, <var>Q</var>) = −∑<sub><var>i</var></sub> <var>p</var><sub><var>i</var></sub> log <var>q</var><sub><var>i</var></sub>,　<var>D</var><sub>KL</sub>(<var>P</var> ‖ <var>Q</var>) = <var>H</var>(<var>P</var>, <var>Q</var>) − <var>H</var>(<var>P</var>) = ∑<sub><var>i</var></sub> <var>p</var><sub><var>i</var></sub> log <span class="frac"><span><var>p</var><sub><var>i</var></sub></span><span><var>q</var><sub><var>i</var></sub></span></span></div>
+      <div class="math"><var>I</var>(<var>X</var>; <var>Y</var>) = <var>D</var><sub>KL</sub>(<var>P</var><sub><var>X</var>,<var>Y</var></sub> ‖ <var>P</var><sub><var>X</var></sub><var>P</var><sub><var>Y</var></sub>) = <var>H</var>(<var>X</var>) − <var>H</var>(<var>X</var> | <var>Y</var>) = <var>H</var>(<var>Y</var>) − <var>H</var>(<var>Y</var> | <var>X</var>)</div>
+    </div>
+
+    <div class="box thm">
+      <p><strong>吉布斯不等式（Gibbs' Inequality）</strong>：对任意分布 <var>P</var>, <var>Q</var>，恒有 <var>D</var><sub>KL</sub>(<var>P</var> ‖ <var>Q</var>) ≥ 0，等号成立当且仅当 <var>P</var> = <var>Q</var>。</p>
+      <p><strong>完整证明</strong>：用自然对数（比特制仅差正常数 1/ln 2）。利用对数切线不等式 ln <var>u</var> ≤ <var>u</var> − 1（当且仅当 <var>u</var> = 1 取等），在集合 ℐ = {<var>i</var> : <var>p</var><sub><var>i</var></sub> &gt; 0} 上求和：</p>
+      <div class="math">−<var>D</var><sub>KL</sub>(<var>P</var> ‖ <var>Q</var>) = ∑<sub><var>i</var>∈ℐ</sub> <var>p</var><sub><var>i</var></sub> ln <span class="frac"><span><var>q</var><sub><var>i</var></sub></span><span><var>p</var><sub><var>i</var></sub></span></span> ≤ ∑<sub><var>i</var>∈ℐ</sub> <var>p</var><sub><var>i</var></sub>(<span class="frac"><span><var>q</var><sub><var>i</var></sub></span><span><var>p</var><sub><var>i</var></sub></span></span> − 1) = ∑<sub><var>i</var>∈ℐ</sub> <var>q</var><sub><var>i</var></sub> − ∑<sub><var>i</var>∈ℐ</sub> <var>p</var><sub><var>i</var></sub> ≤ 1 − 1 = 0</div>
+      <p>两边取反即得 <var>D</var><sub>KL</sub>(<var>P</var> ‖ <var>Q</var>) ≥ 0。等号成立需对所有 <var>i</var> ∈ ℐ 有 <var>q</var><sub><var>i</var></sub> = <var>p</var><sub><var>i</var></sub> 且 ∑<sub>ℐ</sub><var>q</var><sub><var>i</var></sub> = 1，即 <var>P</var> ≡ <var>Q</var>。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题 1（KL 散度的非对称性）</strong>：取 <var>P</var> = (0.5, 0.5)，<var>Q</var> = (0.8, 0.2)。则 <var>H</var>(<var>P</var>) = 1.0000，<var>H</var>(<var>Q</var>) = 0.7219，<var>H</var>(<var>P</var>, <var>Q</var>) = 1.3219 bits，于是 <var>D</var><sub>KL</sub>(<var>P</var> ‖ <var>Q</var>) = 0.3219 bits，而 <var>D</var><sub>KL</sub>(<var>Q</var> ‖ <var>P</var>) = 1.0000 − 0.7219 = 0.2781 bits ≠ 0.3219。</p>
+    </div>
+
+    <h3>为什么二分类与多分类用交叉熵而不用 MSE？</h3>
+    <p>设二分类标签 <var>y</var> ∈ {0,1}，预测概率 <var>ŷ</var> = <var>σ</var>(<var>z</var>) = 1/(1+e<sup>−<var>z</var></sup>)。因 <var>σ</var>'(<var>z</var>) = <var>ŷ</var>(1−<var>ŷ</var>)，求关于 logit <var>z</var> 的梯度：</p>
+    <div class="math">∂ℒ<sub>MSE</sub>/∂<var>z</var> = (<var>ŷ</var> − <var>y</var>)·<var>ŷ</var>(1−<var>ŷ</var>),　∂ℒ<sub>BCE</sub>/∂<var>z</var> = <var>ŷ</var> − <var>y</var></div>
+    <p>在交叉熵下，分母上的 <var>ŷ</var>(1−<var>ŷ</var>) 与 Sigmoid 导数精确抵消，梯度严格正比于误差本身（多分类 Softmax + 交叉熵同样满足 ∂ℒ<sub>CE</sub>/∂<var>z</var><sub><var>k</var></sub> = <var>p</var><sub><var>k</var></sub> − <var>y</var><sub><var>k</var></sub>），且在逻辑回归中目标函数关于权重是<strong>全局凸函数</strong>；而 MSE 在 <var>ŷ</var> 严重错判饱和（接近 0 或 1）时，因子 <var>ŷ</var>(1−<var>ŷ</var>) → 0 导致严重的梯度消失与非凸陷阱。</p>
+
+    <div class="box ex">
+      <p><strong>例题 2（NumPy 梯度对比实测）</strong>：当真实标签 <var>y</var> = 1 时，检验不同 <var>z</var> 下交叉熵与 MSE 的梯度幅值：</p>
+      <pre><code class="language-python">import numpy as np
+
+def sigmoid(z):
+    return 1.0 / (1.0 + np.exp(-z))
+
+y = 1.0
+for z in [-5.0, -2.0, 0.0, 2.0]:
+    y_hat = sigmoid(z)
+    grad_bce = y_hat - y
+    grad_mse = (y_hat - y) * y_hat * (1.0 - y_hat)
+    print(f"z={z:5.1f}, y_hat={y_hat:.5f}: |grad_BCE|={abs(grad_bce):.5f}, "
+          f"|grad_MSE|={abs(grad_mse):.5f}, ratio={abs(grad_bce/grad_mse):.1f}x")</code></pre>
+      <table>
+        <thead><tr><th>Logit <var>z</var></th><th>预测 <var>ŷ</var></th><th>|∂ℒ<sub>BCE</sub>/∂<var>z</var>|</th><th>|∂ℒ<sub>MSE</sub>/∂<var>z</var>|</th><th>放大倍数</th></tr></thead>
+        <tbody>
+          <tr><td>−5.0（极错）</td><td>0.00669</td><td>0.99331</td><td>0.00660</td><td>150.4×</td></tr>
+          <tr><td>−2.0（偏错）</td><td>0.11920</td><td>0.88080</td><td>0.09248</td><td>9.5×</td></tr>
+          <tr><td>0.0（中立）</td><td>0.50000</td><td>0.50000</td><td>0.12500</td><td>4.0×</td></tr>
+          <tr><td>+2.0（较准）</td><td>0.88080</td><td>0.11920</td><td>0.01252</td><td>9.5×</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="box warn">
+      <p><strong>1. 混用 Forward KL 与 Reverse KL</strong>：<var>D</var><sub>KL</sub>(<var>P</var> ‖ <var>Q</var>) 趋向覆盖 <var>P</var> 的全部模态（MLE），而 <var>D</var><sub>KL</sub>(<var>Q</var> ‖ <var>P</var>) 倾向锁定单一主峰（变分推断）。</p>
+      <p><strong>2. 概率取 0 引发数值溢出</strong>：实现交叉熵务必用 <code>BCEWithLogitsLoss</code> 或 <code>logsumexp</code> 在 logit 域计算，避免 log(0) 产生 <code>NaN</code>。</p>
+    </div>
+  </section>
+
+  <section id="exercises">
+    <h2>习题与解答</h2>
+    <div class="exercises"><ol>
+      <li><strong>全概率与贝叶斯</strong>：服务器 A、B、C 分别承担 50%、30%、20% 的请求，出错率分别为 1%、2%、5%。捕获一条报错日志，它来自服务器 C 的概率是多少？
+        <details class="sol"><summary>查看解答</summary>
+          <p><var>P</var>(<var>E</var>) = 0.5×0.01 + 0.3×0.02 + 0.2×0.05 = 0.0210，故 <var>P</var>(C|<var>E</var>) = (0.2×0.05)/0.0210 = 10/21 ≈ 0.4762。</p>
+        </details></li>
+
+      <li><strong>期望线性性</strong>：连续投掷均匀六面骰子 10 次，求至少出现一次的不同点数种类数 <var>X</var> 的期望。
+        <details class="sol"><summary>查看解答</summary>
+          <p>设 <var>I</var><sub><var>k</var></sub> 为点数 <var>k</var> 是否出现，则 <var>E</var>[<var>I</var><sub><var>k</var></sub>] = 1 − (5/6)<sup>10</sup>。由期望线性性，<var>E</var>[<var>X</var>] = 6×[1 − (5/6)<sup>10</sup>] ≈ 5.0310。</p>
+        </details></li>
+
+      <li><strong>泊松近似</strong>：每分钟到达 1000 个数据包，单包损坏率 0.003 且独立。用泊松近似求 1 分钟至少出现 2 个损坏包的概率（e<sup>−3</sup> ≈ 0.04979）。
+        <details class="sol"><summary>查看解答</summary>
+          <p>取 <var>λ</var> = 1000×0.003 = 3.0。<var>P</var>(<var>X</var> ≥ 2) = 1 − e<sup>−3</sup>(1 + 3) = 1 − 4e<sup>−3</sup> ≈ 0.8009。</p>
+        </details></li>
+
+      <li><strong>协方差计算</strong>：已知 Var(<var>X</var>) = 4，Var(<var>Y</var>) = 9，Cov(<var>X</var>,<var>Y</var>) = −2，求 Var(<var>X</var> + 2<var>Y</var>)。
+        <details class="sol"><summary>查看解答</summary>
+          <p>Var(<var>X</var>+2<var>Y</var>) = Var(<var>X</var>) + 4Var(<var>Y</var>) + 4Cov(<var>X</var>,<var>Y</var>) = 4 + 36 − 8 = 32。</p>
+        </details></li>
+
+      <li><strong>霍夫丁样本量</strong>：抛硬币估计概率 <var>p</var>，要求 <var>P</var>(|<var>p̂</var> − <var>p</var>| ≥ 0.05) ≤ 0.01，用 Hoeffding 界至少需抛多少次？
+        <details class="sol"><summary>查看解答</summary>
+          <p><var>n</var> ≥ ln(2/0.01)/(2×0.05<sup>2</sup>) = ln(200)/0.005 ≈ 1059.66，至少需 1060 次。</p>
+        </details></li>
+
+      <li><strong>指数分布 MLE</strong>：对密度 <var>f</var>(<var>x</var>|<var>λ</var>) = <var>λ</var>e<sup>−<var>λx</var></sup>，推导 <var>λ̂</var><sub>MLE</sub> 并计算样本 [1.2, 0.8, 2.0, 1.5, 0.5] 的估计值。
+        <details class="sol"><summary>查看解答</summary>
+          <p>对数似然 <var>n</var> ln <var>λ</var> − <var>λ</var>∑<var>x</var><sub><var>i</var></sub> 求导置零得 <var>λ̂</var><sub>MLE</sub> = <var>n</var>/∑<var>x</var><sub><var>i</var></sub> = 5/6.0 ≈ 0.8333。</p>
+        </details></li>
+
+      <li><strong>偏差—方差权衡</strong>：设样本均来自未知均值 <var>μ</var> = 2、已知方差 <var>σ</var><sup>2</sup> = 4 的分布，样本量 <var>n</var> = 4。比较 <var>X̄</var> 与 0.8<var>X̄</var> 的 MSE。
+        <details class="sol"><summary>查看解答</summary>
+          <p>MSE(<var>X̄</var>) = 0 + 4/4 = 1.0000；对 0.8<var>X̄</var>，Bias = −0.4（Bias<sup>2</sup> = 0.16），Var = 0.64×1 = 0.64，故 MSE = 0.8000 &lt; 1.0000。</p>
+        </details></li>
+
+      <li><strong>互信息计算</strong>：二元对称信道输入 <var>P</var>(<var>X</var>=0) = <var>P</var>(<var>X</var>=1) = 0.5，翻转率 0.1。求 <var>H</var>(<var>Y</var>)、<var>H</var>(<var>Y</var>|<var>X</var>) 与 <var>I</var>(<var>X</var>;<var>Y</var>)。
+        <details class="sol"><summary>查看解答</summary>
+          <p>由对称性 <var>P</var>(<var>Y</var>=0)=0.5，故 <var>H</var>(<var>Y</var>) = 1.0000 bit；<var>H</var>(<var>Y</var>|<var>X</var>) = −(0.1 log<sub>2</sub>0.1 + 0.9 log<sub>2</sub>0.9) ≈ 0.4690 bits；因此 <var>I</var>(<var>X</var>;<var>Y</var>) = 1.0000 − 0.4690 = 0.5310 bits。</p>
+        </details></li>
+
+      <li><strong>Softmax 梯度手算</strong>：三分类 logits 为 <var>z</var> = [2.0, 1.0, 0.0]，真实标签 <var>y</var> = [1, 0, 0]。求 Softmax 概率 <var>p</var>、交叉熵（nats）与梯度 ∂ℒ<sub>CE</sub>/∂<var>z</var>。
+        <details class="sol"><summary>查看解答</summary>
+          <p><var>Z</var> = e<sup>2</sup>+e<sup>1</sup>+1 ≈ 11.1074，得 <var>p</var> ≈ [0.6652, 0.2447, 0.0900]；ℒ<sub>CE</sub> = −ln(0.6652) ≈ 0.4076 nats；梯度 <var>p</var> − <var>y</var> ≈ [−0.3348, 0.2447, 0.0900]。</p>
+        </details></li>
+    </ol></div>
+  </section>
+
+  <section id="reading">
+    <h2>延伸阅读</h2>
+    <ul class="reading-list">
+      <li><a href="https://courses.csail.mit.edu/6.042/spring18/mcs.pdf">MIT 6.042J《Mathematics for Computer Science》讲义</a> · 精读第 16–20 章（事件、条件概率、随机变量期望线性性与均值偏差集中不等式）。</li>
+      <li><a href="https://stat110.hsites.harvard.edu/">Harvard Stat 110《Probability》公开课与教材</a> · 推荐 Lectures 1–10 与 17–24（条件概率直觉、配对问题与核心分布族）。</li>
+      <li><a href="http://www.inference.org.uk/mackay/itila/">David MacKay《Information Theory, Inference, and Learning Algorithms》</a> · 精读第 1–5 章（香农熵、前缀码与 KL 散度）及第 22–24 章（贝叶斯推断与正则化）。</li>
+      <li><a href="https://chrispiech.github.io/probabilityForComputerScientists/en/">Stanford CS109《Probability for Computer Scientists》讲义</a> · 推荐 Parts 1–5（概率编程思维、MLE/MAP 到逻辑回归与交叉熵）。</li>
+    </ul>
+  </section>
+
+  <div class="summary-card"><h2>本讲要点</h2><ul>
+    <li><strong>贝叶斯更新</strong>：后验 ∝ 似然 × 先验；极低基础率下不可忽视假阳性分母基数。</li>
+    <li><strong>期望线性性</strong>：<var>E</var>[<var>X</var>+<var>Y</var>] = <var>E</var>[<var>X</var>]+<var>E</var>[<var>Y</var>] 无条件成立；协方差矩阵必半正定。</li>
+    <li><strong>集中不等式</strong>：Markov → Chebyshev → Hoeffding 给出有限样本指数级收敛保证。</li>
+    <li><strong>统计与泛化</strong>：高斯先验等价 L2 正则；测试误差拆解为 Bias<sup>2</sup> + Var + <var>σ</var><sup>2</sup>。</li>
+    <li><strong>信息与损失</strong>：熵是前缀码平均长度下界；由 Gibbs 不等式知 KL ≥ 0；交叉熵因抵消激活导数而避免梯度消失。</li>
+  </ul></div>
+  <div class="pager"><a href="/notes/">← 全部讲义</a><a href="/core/#course-prob">在学习路线中查看这门课 →</a></div>
+</main>
+<footer>拾光 · 计算机科学学习资料</footer>
+</body>
+</html>

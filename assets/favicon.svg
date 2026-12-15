@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="拾光">
+  <rect width="64" height="64" rx="14" fill="#0b1413"/>
+  <rect x="3" y="3" width="58" height="58" rx="11" fill="none" stroke="#d9826255" stroke-width="1.5"/>
+  <text x="32" y="45" text-anchor="middle" font-family="'Noto Serif SC', 'Songti SC', Georgia, serif" font-size="36" font-weight="500" fill="#f0c58f">拾</text>
+</svg>

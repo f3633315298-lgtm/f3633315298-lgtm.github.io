@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="zh-CN" data-sky="article">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>人工智能导论 · 完整讲义 · 拾光</title>
+<meta name="description" content="人工智能导论完整中文讲义：覆盖智能体与PEAS、无信息与启发式搜索、对抗剪枝、CSP、命题逻辑归结、贝叶斯网络与MDP值迭代，含证明与Python实测。">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/notes/notes.css">
+<link rel="stylesheet" href="/assets/celestial.css">
+</head>
+<body>
+<header><nav><a href="/">拾光</a><a href="/path/">登神之路</a><a href="/notes/">完整讲义</a><a href="/roadmap/">四年学习地图</a><a href="/core/sequence/">课程指南</a></nav></header>
+<main class="notes">
+  <p class="crumb">拾光讲义 · 专业核心</p>
+  <h1>人工智能导论</h1>
+  <p class="lead">从“状态空间搜索如何省去盲目试错”到“不确定环境下如何序贯理性决策”，建立经典人工智能的统一数学框架。</p>
+  <p class="meta"><span><b>先修</b>　数据结构与算法、离散数学、概率论基础</span><span><b>建议用时</b>　12–16 小时</span><span><b>学完你能</b>　形式化建模搜索、博弈、约束、逻辑与随机决策问题，并证明核心算法的最优性与收敛性</span></p>
+
+  <nav class="toc" aria-label="本讲义目录"><h2>目录</h2><ol>
+    <li><a href="#s1">智能体与任务环境</a></li>
+    <li><a href="#s2">无信息图搜索</a></li>
+    <li><a href="#s3">启发式搜索与 A*</a></li>
+    <li><a href="#s4">对抗搜索与 Alpha-Beta 剪枝</a></li>
+    <li><a href="#s5">约束满足问题（CSP）</a></li>
+    <li><a href="#s6">命题逻辑与归结推理</a></li>
+    <li><a href="#s7">不确定性与贝叶斯网络</a></li>
+    <li><a href="#s8">马尔可夫决策过程与值迭代</a></li>
+    <li><a href="#exercises">习题与解答</a></li>
+    <li><a href="#reading">延伸阅读</a></li>
+  </ol></nav>
+
+  <section id="s1">
+    <h2>智能体与任务环境</h2>
+    <p>传统程序像一台静止的转换器，给定输入并计算输出后便终止；而人工智能面向的是嵌入在环境中的持续决策循环。为了让扫地机器人、自动驾驶汽车与棋类引擎共享同一套理论语言，我们需要把“做决策的系统”和“它所处的世界”拆开刻画。</p>
+
+    <div class="box def">
+      <p><strong>智能体（Agent）与理性（Rationality）</strong>：智能体通过<strong>传感器（Sensors）</strong>接收感知，通过<strong>执行器（Actuators）</strong>施加动作。将迄今全部感知序列记为 <var>P</var><sup>*</sup>，智能体在行为层面对应映射 <var>f</var> : <var>P</var><sup>*</sup> → <var>A</var>，在实现层面由接收单步感知的<strong>智能体程序</strong>实现。给定性能度量 <var>U</var>、先验环境知识、动作集 <var>A</var> 与感知历史 <var>P</var><sup>*</sup>，若智能体在每步都选择最大化<strong>预期性能度量</strong>的动作，则称其为理性的：</p>
+      <div class="math"><var>a</var><sup>*</sup> = argmax<sub><var>a</var> ∈ <var>A</var></sub> <var>E</var>[ <var>U</var>(<var>H</var>) ∣ <var>P</var><sup>*</sup>, do(<var>a</var>) ]</div>
+    </div>
+
+    <h3>预期效用与任务环境 PEAS 建模</h3>
+    <p>为什么用“预期性能”而非“事后实际结果”定义理性？因为在部分可观测或随机世界里，未来轨迹 <var>H</var> 是随机变量，要求智能体具备预知未来的<strong>全知（Omniscience）</strong>在数学上不可实现。基于当前信息集 <var>P</var><sup>*</sup> 最大化条件期望，是信息受限下唯一无偏的最优准则。工程设计的第一步是用 <strong>PEAS</strong>（Performance 性能、Environment 环境、Actuators 执行器、Sensors 传感器）明确系统边界，并据此选择架构（反应式、基于模型、基于目标、基于效用或学习型）。</p>
+
+    <table>
+      <thead><tr><th>系统</th><th>P（性能度量）</th><th>E（环境）</th><th>A（执行器）</th><th>S（传感器）</th></tr></thead>
+      <tbody>
+        <tr><td>自动驾驶出租车</td><td>安全、准时、合规、舒适、能耗</td><td>城市道路、行人、他车、天气、信号灯</td><td>方向盘、油门、刹车、转向灯</td><td>相机、激光雷达、毫米波雷达、GPS</td></tr>
+        <tr><td>急诊分诊辅助</td><td>诊断准确率、漏诊惩罚、检查成本</td><td>患者、病历库、化验室、诊疗规范</td><td>提问交互、推荐检查、风险分级</td><td>症状录入、电子病历、生命体征仪</td></tr>
+        <tr><td>线上象棋引擎</td><td>胜负结果、步时控制</td><td>棋盘局面、对手、竞赛计时器</td><td>输出合法走法坐标</td><td>读取棋盘状态与对手走法</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box ex">
+      <p><strong>例题：环境分类与理性期望效用计算</strong></p>
+      <p>（1）对比上述自动驾驶与带计时线上象棋的环境属性；（2）自动刹车系统面临横穿风险：真有行人先验 <var>P</var>(行人)=0.2。若真有行人，传感器报警率 0.9；若无行人，误报率 0.1。急刹误判效用 −10，未刹撞人效用 −1000，其余为 0。当传感器<strong>报警</strong>时，理性智能体应否急刹？</p>
+      <p><strong>解</strong>：（1）自动驾驶为部分可观测、多智能体、随机、序贯、动态、连续环境；计时象棋为完全可观测、对抗多智能体、确定、序贯、半动态（棋盘静但时钟走）、离散、已知环境。</p>
+      <p>（2）由贝叶斯公式：<var>P</var>(报警) = 0.2×0.9 + 0.8×0.1 = 0.26，故 <var>P</var>(行人∣报警) = 0.18/0.26 = 9/13 ≈ 0.6923，<var>P</var>(无行人∣报警) = 4/13 ≈ 0.3077。比较条件期望效用：</p>
+      <div class="math"><var>E</var>[<var>U</var>∣急刹] = <span class="frac"><span>4</span><span>13</span></span>×(−10) ≈ −3.08，　<var>E</var>[<var>U</var>∣不刹] = <span class="frac"><span>9</span><span>13</span></span>×(−1000) ≈ −692.31</div>
+      <p>因 −3.08 ≫ −692.31，尽管仍有三成误报可能，理性智能体仍必须选择<strong>急刹</strong>。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>混淆“确定性”与“完全可观测性”</strong>：环境完全可以是<strong>确定但部分可观测</strong>的（如盲人走确定迷宫，动作无随机性但看不到全图），也可以是<strong>随机但完全可观测</strong>的（如双陆棋，全盘公开但掷骰子随机）。</p>
+    </div>
+  </section>
+
+  <section id="s2">
+    <h2>无信息图搜索</h2>
+    <p>在离散、确定、完全可观测且模型已知的问题中，规划等价于在状态图里寻找从起点到终点的路径。<strong>无信息搜索</strong>除问题本身外不利用任何“距离终点还有多远”的额外估计。</p>
+
+    <div class="box def">
+      <p><strong>搜索问题五元组</strong>：(<var>s</var><sub>0</sub>, ACTIONS, RESULT, GOAL-TEST, <var>c</var>)，其中单步代价 <var>c</var>(<var>s</var>,<var>a</var>,<var>s</var>′) &gt; 0，路径代价 <var>g</var>(<var>n</var>) 为沿途单步代价之和。图搜索通过维护已扩展集 <code>closed</code> 消除环路上的重复扩展。</p>
+    </div>
+
+    <h3>BFS、DFS 与 UCS 的性质与证明</h3>
+    <p>设最大分支因子为 <var>b</var>，最浅目标深度 <var>d</var>，最大深度 <var>m</var>，最优代价 <var>C</var><sup>*</sup>，最小正边权 <var>ε</var> &gt; 0：</p>
+    <ul>
+      <li><strong>BFS</strong>（FIFO 队列）：逐层按步数扩张，完备，但<strong>仅当边权相等时最优</strong>；时空复杂度 <var>O</var>(<var>b</var><sup><var>d</var></sup>)。</li>
+      <li><strong>DFS</strong>（LIFO 栈）：树搜索空间仅 <var>O</var>(<var>bm</var>) 但在有环或无限分支下不完备；图搜索在有限图完备（<var>O</var>(|<var>V</var>|+|<var>E</var>|)），但均<strong>不保证最优</strong>。</li>
+      <li><strong>UCS</strong>（按 <var>g</var>(<var>n</var>) 最小优先队列）：对任意正权图同时保证完备与最优。</li>
+    </ul>
+
+    <div class="box thm">
+      <p><strong>定理（UCS 的最优性与复杂度）</strong>：若 <var>c</var> ≥ <var>ε</var> &gt; 0 且 <var>b</var> 有限，则 UCS 完备且最优，最坏时空复杂度为 <var>O</var>(<var>b</var><sup>1+⌊<var>C</var><sup>*</sup>/<var>ε</var>⌋</sup>)。</p>
+      <p><strong>证明思路</strong>：归纳假设已进入 <code>closed</code> 的结点均已取得真实最短代价 <var>g</var><sup>*</sup>。当新结点 <var>v</var> 从优先队列弹出时，若存在更短路径到达 <var>v</var>，该路径上必有首个尚未进入 <code>closed</code> 的前沿结点 <var>w</var>（其前驱已闭，故 <var>w</var> 在队列中）。因边权为正，<var>g</var>(<var>w</var>) ≤ <var>g</var><sup>*</sup>(<var>v</var>) &lt; <var>g</var>(<var>v</var>)，与优先队列优先弹出最小代价 <var>v</var> 矛盾。故每次弹出即得精确最短路，首次弹出目标即全局最优。</p>
+    </div>
+
+    <table>
+      <thead><tr><th>算法</th><th>前沿结构</th><th>完备性</th><th>最优性</th><th>时间复杂度</th><th>空间复杂度</th></tr></thead>
+      <tbody>
+        <tr><td>BFS</td><td>FIFO 队列</td><td>是（<var>b</var> 有限）</td><td>仅等权图</td><td><var>O</var>(<var>b</var><sup><var>d</var></sup>)</td><td><var>O</var>(<var>b</var><sup><var>d</var></sup>)</td></tr>
+        <tr><td>DFS（图搜索）</td><td>LIFO 栈</td><td>仅有限图</td><td>否</td><td><var>O</var>(|<var>V</var>|+|<var>E</var>|)</td><td><var>O</var>(|<var>V</var>|)</td></tr>
+        <tr><td>UCS</td><td><var>g</var>(<var>n</var>) 最小堆</td><td>是（<var>c</var>≥<var>ε</var>&gt;0）</td><td>是</td><td><var>O</var>(<var>b</var><sup>1+⌊<var>C</var><sup>*</sup>/<var>ε</var>⌋</sup>)</td><td><var>O</var>(<var>b</var><sup>1+⌊<var>C</var><sup>*</sup>/<var>ε</var>⌋</sup>)</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box ex">
+      <p><strong>例题：加权网格迷宫中 BFS、DFS 与 UCS 的 Python 实测对比</strong></p>
+      <p>6×6 网格中，<code>S</code>=(0,0) 为起点，<code>G</code>=(0,5) 为终点，<code>#</code> 为墙，普通格 <code>.</code> 代价 1，泥泞格 <code>M</code> 代价 8，邻居展开顺序固定为“下、右、上、左”：</p>
+      <pre><code>S . M M . G
+. # # # # .
+. . . # # .
+. # . . . .
+. # . # # .
+. . . . . .</code></pre>
+      <ul>
+        <li><strong>BFS</strong>（扩展 14 个结点）：沿第 0 行直穿两块泥地，找到最少步数 <strong>5 步</strong>，但总代价高达 1+8+8+1+1 = <strong>19</strong>。</li>
+        <li><strong>DFS</strong>（扩展 16 个结点）：按“下优先”绕底边再右折，路径 <strong>15 步</strong>，总代价 <strong>15</strong>。</li>
+        <li><strong>UCS</strong>（扩展 24 个结点）：绕行中间纯土路 <code>(0,0)→(1,0)→(2,0)→(2,1)→(2,2)→(3,2)→(3,3)→(3,4)→(3,5)→(2,5)→(1,5)→(0,5)</code>，虽然走了 <strong>11 步</strong>，但总代价达到全局最低 <strong>11</strong>。</li>
+      </ul>
+    </div>
+
+    <pre><code class="language-python">import heapq
+grid = ["S.MM.G", ".####.", "...##.", ".#....", ".#.##.", "......"]
+R, C = len(grid), len(grid[0])
+DIRS = [(1,0), (0,1), (-1,0), (0,-1)]
+cost = lambda r, c: 8 if grid[r][c] == "M" else 1
+nbrs = lambda u: [(u[0]+dr, u[1]+dc) for dr, dc in DIRS
+                  if 0 &lt;= u[0]+dr &lt; R and 0 &lt;= u[1]+dc &lt; C and grid[u[0]+dr][u[1]+dc] != "#"]
+
+def ucs(start, goal):
+    pq, best, closed, exp = [(0, start, [start])], {start: 0}, set(), 0
+    while pq:
+        g, u, path = heapq.heappop(pq)
+        if u in closed: continue
+        closed.add(u); exp += 1
+        if u == goal: return exp, len(path)-1, g, path
+        for v in nbrs(u):
+            ng = g + cost(*v)
+            if v not in best or ng &lt; best[v]:
+                best[v] = ng
+                heapq.heappush(pq, (ng, v, path + [v]))</code></pre>
+
+    <div class="box warn">
+      <p><strong>在“生成邻居时”就做 UCS 目标判定</strong>：若 <var>S</var>→<var>G</var> 直连代价 10 而 <var>S</var>→<var>A</var>→<var>G</var> 代价 2+3=5，扩展 <var>S</var> 生成 <var>G</var> 时若立刻返回就会错失代价 5 的路径。<strong>UCS 必须在从优先队列弹出时才检验 GOAL-TEST</strong>。</p>
+    </div>
+  </section>
+
+  <section id="s3">
+    <h2>启发式搜索与 A*</h2>
+    <p>UCS 没有方向感，即使终点近在咫尺也会向反方向均匀铺开。<strong>A* 算法</strong>引入估计当前结点到终点剩余最小代价的启发函数 <var>h</var>(<var>n</var>)，以“已知代价 + 预估剩余代价”排序优先队列：</p>
+    <div class="math"><var>f</var>(<var>n</var>) = <var>g</var>(<var>n</var>) + <var>h</var>(<var>n</var>)</div>
+
+    <div class="box def">
+      <p><strong>可采纳性（Admissibility）</strong>：设 <var>h</var><sup>*</sup>(<var>n</var>) 为从 <var>n</var> 到任意目标的真实最优代价。若对所有 <var>n</var> 都有 0 ≤ <var>h</var>(<var>n</var>) ≤ <var>h</var><sup>*</sup>(<var>n</var>)（永不高估），称 <var>h</var> 可采纳。</p>
+      <p><strong>一致性（Consistency）</strong>：若对所有转移 (<var>n</var>, <var>a</var>, <var>n</var>′) 都满足三角不等式 <var>h</var>(<var>n</var>) ≤ <var>c</var>(<var>n</var>,<var>a</var>,<var>n</var>′) + <var>h</var>(<var>n</var>′) 且 <var>h</var>(<var>G</var>) = 0，称 <var>h</var> 一致。</p>
+    </div>
+
+    <h3>树搜索与图搜索下 A* 最优性证明</h3>
+    <div class="box thm">
+      <p><strong>定理 1（树搜索）</strong>：若 <var>h</var> 可采纳，A* 树搜索必返回最优解。</p>
+      <p><strong>证明（反证法）</strong>：设最优总代价为 <var>C</var><sup>*</sup>，若算法先弹出了次优目标 <var>G</var><sub>2</sub>（<var>g</var>(<var>G</var><sub>2</sub>) &gt; <var>C</var><sup>*</sup>），则在一条最优路径 <var>s</var><sub>0</sub>→…→<var>G</var><sup>*</sup> 上必存在某个当前正留在前沿中的结点 <var>n</var>（其前缀最优故 <var>g</var>(<var>n</var>)=<var>g</var><sup>*</sup>(<var>n</var>)）。由可采纳性：</p>
+      <div class="math"><var>f</var>(<var>n</var>) = <var>g</var><sup>*</sup>(<var>n</var>) + <var>h</var>(<var>n</var>) ≤ <var>g</var><sup>*</sup>(<var>n</var>) + <var>h</var><sup>*</sup>(<var>n</var>) = <var>C</var><sup>*</sup> &lt; <var>g</var>(<var>G</var><sub>2</sub>) = <var>f</var>(<var>G</var><sub>2</sub>)</div>
+      <p>这与队列优先弹出 <var>G</var><sub>2</sub> 矛盾。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>定理 2（图搜索）</strong>：在带 <code>closed</code> 集且不重开结点的图搜索中，仅可采纳不够，需 <var>h</var> <strong>一致</strong>才能保证最优（一致性沿最优路径归纳也直接蕴含可采纳性）。</p>
+      <p><strong>证明思路</strong>：由一致性立得 <var>f</var> 值沿任意路径单调非减：<var>f</var>(<var>n</var>′) = <var>g</var>(<var>n</var>) + <var>c</var>(<var>n</var>,<var>a</var>,<var>n</var>′) + <var>h</var>(<var>n</var>′) ≥ <var>g</var>(<var>n</var>) + <var>h</var>(<var>n</var>) = <var>f</var>(<var>n</var>)。故弹出结点的 <var>f</var> 值序列单调不减。当状态 <var>u</var> 首次弹出时，队列中其余所有路径末端结点 <var>w</var> 均满足 <var>f</var>(<var>w</var>) ≥ <var>f</var>(<var>u</var>)；结合单调性，任何绕经 <var>w</var> 到达 <var>u</var> 的替代路径总代价必不小于 <var>g</var>(<var>u</var>)，从而首次弹出即最优。</p>
+    </div>
+
+    <p>若两个可采纳函数恒有 <var>h</var><sub>2</sub>(<var>n</var>) ≥ <var>h</var><sub>1</sub>(<var>n</var>)，称 <var>h</var><sub>2</sub> <strong>支配（Dominates）</strong><var>h</var><sub>1</sub>：所有 <var>f</var><sub>2</sub>(<var>n</var>) &lt; <var>C</var><sup>*</sup> 的结点也必满足 <var>f</var><sub>1</sub>(<var>n</var>) &lt; <var>C</var><sup>*</sup>，因此 <var>h</var><sub>2</sub> 扩展的结点绝不会更多。</p>
+
+    <div class="box ex">
+      <p><strong>例题：八数码问题——错位数 <var>h</var><sub>1</sub> 与曼哈顿距离 <var>h</var><sub>2</sub> 手算及 Python 实测</strong></p>
+      <p>目标态 <code>(1,2,3,4,5,6,7,8,0)</code>，取初始态 <code>s₀ = (5,4,0,6,1,8,7,3,2)</code>（第一行 <code>5 4 _</code>，第二行 <code>6 1 8</code>，第三行 <code>7 3 2</code>）：</p>
+      <ul>
+        <li><strong>错位数 <var>h</var><sub>1</sub>(<var>s</var><sub>0</sub>)</strong>：仅数字 <code>7</code> 已就位，其余 7 个非零数字全错位，故 <var>h</var><sub>1</sub> = <strong>7</strong>。</li>
+        <li><strong>曼哈顿距离 <var>h</var><sub>2</sub>(<var>s</var><sub>0</sub>)</strong>：各数字距目标格的 |Δ<var>r</var>|+|Δ<var>c</var>| 之和为 2(数字1)+3(数字2)+3(数字3)+2(数字4)+2(数字5)+2(数字6)+0(数字7)+2(数字8) = <strong>16</strong>。</li>
+      </ul>
+      <table>
+        <thead><tr><th>启发策略</th><th>最优步数</th><th>弹出扩展结点数</th><th>生成入队结点数</th><th>相对 UCS 削减倍数</th></tr></thead>
+        <tbody>
+          <tr><td><var>h</var>=0（UCS）</td><td>22</td><td>84,528</td><td>106,980</td><td>1.0×</td></tr>
+          <tr><td><var>h</var><sub>1</sub>（错位数）</td><td>22</td><td>7,656</td><td>11,989</td><td>11.0×</td></tr>
+          <tr><td><var>h</var><sub>2</sub>（曼哈顿距离）</td><td>22</td><td>626</td><td>974</td><td><strong>135.0×</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <pre><code class="language-python">import heapq
+GOAL = (1, 2, 3, 4, 5, 6, 7, 8, 0)
+GPOS = {v: (i // 3, i % 3) for i, v in enumerate(GOAL) if v != 0}
+h1 = lambda s: sum(1 for i, v in enumerate(s) if v != 0 and v != GOAL[i])
+h2 = lambda s: sum(abs(i//3 - GPOS[v][0]) + abs(i%3 - GPOS[v][1]) for i, v in enumerate(s) if v != 0)
+
+def astar(start, h_fn):
+    pq, g_best, closed, exp, gen, tie = [(h_fn(start), 0, 0, start)], {start: 0}, set(), 0, 1, 1
+    while pq:
+        _, g, _, u = heapq.heappop(pq)
+        if u in closed: continue
+        closed.add(u); exp += 1
+        if u == GOAL: return g, exp, gen
+        z = u.index(0); zr, zc = z // 3, z % 3
+        for dr, dc in [(-1,0),(1,0),(0,-1),(0,1)]:
+            nr, nc = zr + dr, zc + dc
+            if 0 &lt;= nr &lt; 3 and 0 &lt;= nc &lt; 3:
+                lst = list(u); lst[z], lst[nr*3+nc] = lst[nr*3+nc], lst[z]; v = tuple(lst)
+                if v not in g_best or g + 1 &lt; g_best[v]:
+                    g_best[v] = g + 1; gen += 1
+                    heapq.heappush(pq, (g + 1 + h_fn(v), g + 1, tie, v)); tie += 1</code></pre>
+
+    <div class="box warn">
+      <p><strong>可采纳但不一致时图搜索会丢解</strong>：例：<var>S</var>→<var>A</var>(2), <var>S</var>→<var>B</var>(1), <var>B</var>→<var>A</var>(0), <var>A</var>→<var>G</var>(3)，设 <var>h</var>(<var>S</var>)=0, <var>h</var>(<var>A</var>)=1, <var>h</var>(<var>B</var>)=3, <var>h</var>(<var>G</var>)=0。<var>h</var> 处处 ≤ <var>h</var><sup>*</sup> 因而可采纳，但边 <var>B</var>→<var>A</var> 违反一致性（3 &gt; 0+1）。带闭集时 <var>f</var>(<var>A</var>)=3 &lt; <var>f</var>(<var>B</var>)=4 会先把 <var>A</var> 锁进 <code>closed</code>（代价 2），导致后续经 <var>B</var>→<var>A</var> 的代价 1 无法更新，错失最优路径 <var>S</var>→<var>B</var>→<var>A</var>→<var>G</var>（代价 4）而误选 5。</p>
+    </div>
+  </section>
+
+  <section id="s4">
+    <h2>对抗搜索与 Alpha-Beta 剪枝</h2>
+    <p>在零和博弈中，我的收益即对手的损失，策略必须应对对手的最坏反击。</p>
+
+    <div class="box def">
+      <p><strong>Minimax 递归定义</strong>：给定状态 <var>s</var>，终局时返回 UTILITY(<var>s</var>)；MAX 层取子结点最大值 max<sub><var>a</var></sub> MINIMAX(RESULT(<var>s</var>,<var>a</var>))；MIN 层取子结点最小值 min<sub><var>a</var></sub> MINIMAX(RESULT(<var>s</var>,<var>a</var>))。</p>
+      <p><strong>Alpha-Beta 区间剪枝</strong>：沿路径维护 <var>α</var>（MAX 已保底的下界，初值 −∞）与 <var>β</var>（MIN 已保底的上界，初值 +∞）。MAX 层一旦出现 <var>v</var> ≥ <var>β</var> 即剪枝返回；MIN 层一旦出现 <var>v</var> ≤ <var>α</var> 即剪枝返回。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>定理（等价性与复杂度折半）</strong>：剪枝条件直接说明祖先层已有更优保底选择，绝不会进入被剪分支，故根节点返回值与完整 Minimax <strong>严格相等</strong>。在理想着法排序下，搜索复杂度从 <var>O</var>(<var>b</var><sup><var>m</var></sup>) 降至 <var>O</var>(<var>b</var><sup><var>m</var>/2</sup>)，相当于在相同时间预算下使有效前瞻深度<strong>翻倍</strong>。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题：三层博弈树手算剪枝与井字棋 Python 统计</strong></p>
+      <p><strong>（1）三层博弈树</strong>：根 <var>A</var>（MAX）→ <var>B</var>, <var>C</var>（MIN）→ <var>D</var>[5,6], <var>E</var>[7,4], <var>F</var>[2,1], <var>G</var>[9,4]（MAX）。从左至右追踪：</p>
+      <ol>
+        <li><var>D</var> 读叶 5, 6 返回 <strong>6</strong>；MIN <var>B</var> 更新 <var>β</var> = 6，进入 <var>E</var>(−∞, 6)。</li>
+        <li>MAX <var>E</var> 读第 1 个叶 <strong>7</strong> ≥ <var>β</var>=6，触发剪枝——<strong>叶 4 被剪</strong>，<var>E</var> 返回 7；<var>B</var> 取 min(6,7)=6，根 <var>A</var> 更新 <var>α</var> = <strong>6</strong>。</li>
+        <li>携 (6, +∞) 进入 <var>C</var>→<var>F</var>：读叶 2, 1 得 <var>F</var>=<strong>2</strong>。MIN <var>C</var> 得 <var>v</var>=2 ≤ <var>α</var>=6，触发剪枝——<strong>整棵子树 <var>G</var>[9,4] 被剪</strong>！最终根 <var>A</var> = max(6,2) = <strong>6</strong>。8 个叶子仅评估 5 个。</li>
+      </ol>
+      <p><strong>（2）井字棋空盘全搜索 Python 实测</strong>（胜 +1，平 0，负 −1）：</p>
+      <table>
+        <thead><tr><th>算法</th><th>博弈值</th><th>访问总结点数</th><th>评估叶结点数</th><th>剪枝次数</th><th>结点削减</th></tr></thead>
+        <tbody>
+          <tr><td>Minimax</td><td>0</td><td>549,946</td><td>255,168</td><td>0</td><td>—</td></tr>
+          <tr><td>Alpha-Beta</td><td>0</td><td>18,297</td><td>7,330</td><td>8,180</td><td><strong>96.67%</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <pre><code class="language-python">WIN = [(0,1,2),(3,4,5),(6,7,8),(0,3,6),(1,4,7),(2,5,8),(0,4,8),(2,4,6)]
+def winner(b):
+    for i, j, k in WIN:
+        if b[i] != 0 and b[i] == b[j] == b[k]: return b[i]
+    return 0
+
+def alphabeta(b, player, alpha, beta, stats):
+    stats["nodes"] += 1
+    w = winner(b)
+    if w != 0 or 0 not in b:
+        stats["leaves"] += 1; return w
+    v = -2 if player == 1 else 2
+    for i in range(9):
+        if b[i] == 0:
+            b[i] = player
+            val = alphabeta(b, -player, alpha, beta, stats)
+            b[i] = 0
+            if player == 1:
+                v = max(v, val)
+                if v &gt;= beta: stats["prunes"] += 1; return v
+                alpha = max(alpha, v)
+            else:
+                v = min(v, val)
+                if v &lt;= alpha: stats["prunes"] += 1; return v
+                beta = min(beta, v)
+    return v</code></pre>
+
+    <div class="box warn">
+      <p><strong>忽视着法排序或误用于无界随机树</strong>：若把最差走法排在前面，Alpha-Beta 几乎无法剪枝；实战需借助迭代加深与杀手启发先搜好走法。含随机机会结点（Expectiminimax）时，除非叶值存在已知紧致上下界，否则不能直接按常规 <var>α</var>-<var>β</var> 截断。</p>
+    </div>
+  </section>
+
+  <section id="s5">
+    <h2>约束满足问题（CSP）</h2>
+    <p>CSP 将状态显式分解为一组变量及其合法值域，使算法能在分支前通过<strong>约束传播</strong>提前删去注定冲突的值。</p>
+
+    <div class="box def">
+      <p><strong>CSP 三元组 (<var>X</var>, <var>D</var>, <var>C</var>) 与弧相容</strong>：变量集 <var>X</var>、值域集 <var>D</var> 与约束集 <var>C</var>。有向弧 (<var>X</var><sub><var>i</var></sub>, <var>X</var><sub><var>j</var></sub>) 是<strong>弧相容的</strong>，当且仅当对 ∀<var>x</var> ∈ <var>D</var><sub><var>i</var></sub>，均 ∃<var>y</var> ∈ <var>D</var><sub><var>j</var></sub> 满足约束 <var>C</var>(<var>X</var><sub><var>i</var></sub>, <var>X</var><sub><var>j</var></sub>)。</p>
+    </div>
+
+    <h3>回溯顺序启发与 AC-3 传播</h3>
+    <p>因变量赋值满足可交换性，回溯每层只展开一个未赋值变量：变量选择遵循<strong>先失败原则</strong>——<strong>最小剩余值（MRV）</strong>选合法值最少者，平局再用<strong>度启发式</strong>选关联未赋值邻居最多者；值选择遵循<strong>后失败原则</strong>——<strong>最少约束值（LCV）</strong>选对邻居删减最少的值。推理层面，<strong>前向检查（FC）</strong>只删直接邻居，而 <strong>AC-3</strong> 用队列把删减传播至全图。</p>
+
+    <div class="box thm">
+      <p><strong>定理（AC-3 复杂度 <var>O</var>(<var>e</var><var>d</var><sup>3</sup>)）</strong>：设二元约束共 <var>e</var> 条（2<var>e</var> 条有向弧）、最大值域为 <var>d</var>。一条弧仅在其目标变量值域严格缩小时重入队，故每条弧至多入队 <var>d</var> 次；单次 <code>REVISE</code> 两层循环对比需 <var>O</var>(<var>d</var><sup>2</sup>)，总时间上界为 2<var>e</var> · <var>d</var> · <var>O</var>(<var>d</var><sup>2</sup>) = <var>O</var>(<var>e</var><var>d</var><sup>3</sup>)。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题：澳大利亚地图三着色——AC-3 手算推导与冲突捕获</strong></p>
+      <p>变量 <code>{WA, NT, SA, Q, NSW, V, T}</code>，初始值域 <code>{R, G, B}</code>，相邻异色（<code>SA</code> 连除 <code>T</code> 外 5 个区；<code>WA-NT-Q-NSW-V</code> 依次相连）。</p>
+      <ul>
+        <li><strong>情形 A（<code>WA=R, NT=G</code>）</strong>：AC-3 依次检查 <code>(SA,WA)</code>→{G,B}，<code>(SA,NT)</code>→<strong>{B}</strong>；<code>(Q,NT),(Q,SA)</code>→<strong>{R}</strong>；<code>(NSW,Q),(NSW,SA)</code>→<strong>{G}</strong>；<code>(V,SA),(V,NSW)</code>→<strong>{R}</strong>。零回溯直接锁死唯一解！</li>
+        <li><strong>情形 B（<code>WA=R, Q=G</code>）</strong>：若只做前向检查，<code>SA</code> 与 <code>NT</code> 都变成 <code>{B}</code>，此时并无空域；而 AC-3 继续检查弧 <code>(SA, NT)</code>，立刻把 <var>D</var>(<code>SA</code>) 删成<strong>空集 ∅</strong>，不用搜索即证无解。</li>
+      </ul>
+    </div>
+
+    <div class="box warn">
+      <p><strong>误以为“弧相容 = 必有全局解”</strong>：给三元环 <var>K</var><sub>3</sub> 用 <code>{R, B}</code> 做二着色，每条边两端任取一色总有另一色匹配，全图已 100% 弧相容，但三角形根本不可能二着色。AC-3 只是局部预处理，不能取代回溯搜索。</p>
+    </div>
+  </section>
+
+  <section id="s6">
+    <h2>命题逻辑与归结推理</h2>
+    <p>逻辑系统把世界知识表示为陈述句，使得智能体能用与具体领域无关的通用推理引擎验证隐含事实。</p>
+
+    <div class="box def">
+      <p><strong>逻辑蕴涵（Entailment）与合取范式（CNF）</strong>：模型 <var>m</var> 是对所有原子命题的真值指派。若知识库 <var>KB</var> 为真的所有模型中也都有 <var>α</var> 为真，称 <var>KB</var> 蕴涵 <var>α</var>（记作 <var>KB</var> ⊨ <var>α</var>，即 <var>M</var>(<var>KB</var>) ⊆ <var>M</var>(<var>α</var>)）。CNF 是若干<strong>子句</strong>（文字的析取）的合取。</p>
+    </div>
+
+    <h3>CNF 转换与反驳完备的归结推理</h3>
+    <p>任意公式均可经四步化为 CNF：① 消 ⇔ 为双向 ⇒；② 消 <var>A</var>⇒<var>B</var> 为 ¬<var>A</var>∨<var>B</var>；③ 德摩根律将 ¬ 内移至原子前；④ 分配律将 ∨ 分配进 ∧ 内部。在此基础上，若两条子句含互补文字 <var>p</var> 与 ¬<var>p</var>，归结规则推出新子句：</p>
+    <div class="math"><span class="frac"><span><var>l</var><sub>1</sub> ∨ … ∨ <var>l</var><sub><var>k</var></sub> ∨ <var>p</var>,　<var>m</var><sub>1</sub> ∨ … ∨ <var>m</var><sub><var>r</var></sub> ∨ ¬<var>p</var></span><span><var>l</var><sub>1</sub> ∨ … ∨ <var>l</var><sub><var>k</var></sub> ∨ <var>m</var><sub>1</sub> ∨ … ∨ <var>m</var><sub><var>r</var></sub></span></span></div>
+
+    <div class="box thm">
+      <p><strong>定理（归结的可靠性与反驳完备性）</strong>：按 <var>p</var> 的真假分情况讨论即知归结式恒受前提蕴涵（可靠性）；且 <var>KB</var> ⊨ <var>α</var> 当且仅当 <var>KB</var> ∧ ¬<var>α</var> 不可满足，当且仅当对 <var>KB</var> ∧ ¬<var>α</var> 的 CNF 子句集反复归结可导出<strong>空子句 □</strong>（反驳完备性）。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题：小知识库归结反驳证明</strong></p>
+      <p>已知 <var>KB</var>：① <var>P</var>⇒<var>Q</var>；② <var>Q</var>⇒<var>R</var>；③ ¬<var>P</var>⇒<var>S</var>；④ ¬<var>S</var>。求证 <var>KB</var> ⊨ <var>R</var>。</p>
+      <p><strong>解</strong>：将 <var>KB</var> ∧ ¬<var>R</var> 转为 CNF 子句集：<var>C</var><sub>1</sub>(¬<var>P</var>∨<var>Q</var>), <var>C</var><sub>2</sub>(¬<var>Q</var>∨<var>R</var>), <var>C</var><sub>3</sub>(<var>P</var>∨<var>S</var>), <var>C</var><sub>4</sub>(¬<var>S</var>), <var>C</var><sub>5</sub>(¬<var>R</var>)。</p>
+      <ol>
+        <li><var>C</var><sub>3</sub> 与 <var>C</var><sub>4</sub> 消去 <var>S</var> → <var>C</var><sub>6</sub>(<var>P</var>)；</li>
+        <li><var>C</var><sub>6</sub> 与 <var>C</var><sub>1</sub> 消去 <var>P</var> → <var>C</var><sub>7</sub>(<var>Q</var>)；</li>
+        <li><var>C</var><sub>7</sub> 与 <var>C</var><sub>2</sub> 消去 <var>Q</var> → <var>C</var><sub>8</sub>(<var>R</var>)；</li>
+        <li><var>C</var><sub>8</sub> 与 <var>C</var><sub>5</sub> 消去 <var>R</var> → <strong>□</strong>，证毕！</li>
+      </ol>
+      <p>Python 枚举全部 2<sup>4</sup>=16 个指派：满足 <var>KB</var> 的唯一模型为 <code>(P=T, Q=T, R=T, S=F)</code>，确有 <var>R</var>=T。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>一步消去多对互补文字</strong>：将 (<var>A</var>∨<var>B</var>) 与 (¬<var>A</var>∨¬<var>B</var>) 一次消成 □ 是致命错误（<var>A</var>=T,<var>B</var>=F 时两者皆真）。每步归结<strong>只能消去一对</strong>互补文字，消 <var>A</var> 只得重言式 (<var>B</var>∨¬<var>B</var>)。</p>
+    </div>
+  </section>
+
+  <section id="s7">
+    <h2>不确定性与贝叶斯网络</h2>
+    <p>为避免 <var>n</var> 个布尔变量指数级膨胀的 2<sup><var>n</var></sup>−1 个联合概率参数，贝叶斯网络用有向无环图（DAG）编码局部条件独立关系。</p>
+
+    <div class="box def">
+      <p><strong>贝叶斯网络联合分布分解</strong>：每个结点在给定父结点后条件独立于其非后代结点，故联合概率写为各结点条件概率表（CPT）的乘积：</p>
+      <div class="math"><var>P</var>(<var>X</var><sub>1</sub>, …, <var>X</var><sub><var>n</var></sub>) = ∏<sub><var>i</var>=1</sub><sup><var>n</var></sup> <var>P</var>(<var>X</var><sub><var>i</var></sub> ∣ Parents(<var>X</var><sub><var>i</var></sub>))</div>
+    </div>
+
+    <h3>d-分离直觉与变量消除</h3>
+    <p>给定证据 <var>E</var>，路径上三元组的阻塞规则决定 <var>X</var> ⊥ <var>Y</var> ∣ <var>E</var> 是否成立：</p>
+    <ul>
+      <li><strong>因果链 <var>A</var>→<var>B</var>→<var>C</var></strong> 与 <strong>共因叉 <var>A</var>←<var>B</var>→<var>C</var></strong>：当且仅当中间结点 <strong><var>B</var> ∈ <var>E</var></strong> 时路径阻塞。</li>
+      <li><strong>V 型对撞结构 <var>A</var>→<var>B</var>←<var>C</var></strong>：反过来，仅当 <strong><var>B</var> 及其后代均不在 <var>E</var> 中</strong>时阻塞；一旦观测到 <var>B</var>（或其后代），路径导通，产生<strong>辨明（Explaining Away）</strong>效应。</li>
+    </ul>
+    <p>精确推断中，<strong>变量消除（VE）</strong>通过把 ∑ 尽量推进 ∏ 内部，逐个把含隐变量 <var>Z</var> 的因子做逐点乘积并求和边缘化，从而消除冗余重复乘法。</p>
+
+    <div class="box ex">
+      <p><strong>例题：经典“防盗报警器”网络——变量消除手算与 Python 枚举核对</strong></p>
+      <p>结构：<code>B → A ← E</code>，<code>A → J</code>，<code>A → M</code>。参数：<var>P</var>(<var>B</var>=T)=0.001，<var>P</var>(<var>E</var>=T)=0.002；<var>P</var>(<var>A</var>=T∣<var>B</var>,<var>E</var>) 在 (T,T),(T,F),(F,T),(F,F) 下依次为 0.95, 0.94, 0.29, 0.001；<var>P</var>(<var>J</var>=T∣<var>A</var>=T/F)=0.90 / 0.05；<var>P</var>(<var>M</var>=T∣<var>A</var>=T/F)=0.70 / 0.01。求 <var>P</var>(<var>B</var>=T ∣ <var>J</var>=T, <var>M</var>=T)。</p>
+      <p><strong>变量消除手算</strong>（先消 <var>A</var> 再消 <var>E</var>）：</p>
+      <ol>
+        <li>证据因子 <var>f</var><sub><var>JM</var></sub>(<var>A</var>) = <var>P</var>(<var>J</var>=T∣<var>A</var>)·<var>P</var>(<var>M</var>=T∣<var>A</var>)：<var>f</var><sub><var>JM</var></sub>(T) = 0.90×0.70 = <strong>0.63</strong>，<var>f</var><sub><var>JM</var></sub>(F) = 0.05×0.01 = <strong>0.0005</strong>。</li>
+        <li>消除 <var>A</var> 得 <var>f</var><sub><var>BE</var></sub>(<var>B</var>,<var>E</var>)：
+          (T,T)=0.95×0.63+0.05×0.0005=<strong>0.598525</strong>；(T,F)=0.94×0.63+0.06×0.0005=<strong>0.59223</strong>；
+          (F,T)=0.29×0.63+0.71×0.0005=<strong>0.183055</strong>；(F,F)=0.001×0.63+0.999×0.0005=<strong>0.0011295</strong>。</li>
+        <li>消除 <var>E</var> 得 <var>f</var><sub><var>B</var></sub>(<var>B</var>)：
+          <var>f</var><sub><var>B</var></sub>(T)=0.002×0.598525+0.998×0.59223=<strong>0.59224259</strong>；
+          <var>f</var><sub><var>B</var></sub>(F)=0.002×0.183055+0.998×0.0011295=<strong>0.001493351</strong>。</li>
+        <li>乘先验 <var>P</var>(<var>B</var>)：<var>P</var>(<var>B</var>=T,<var>J</var>=T,<var>M</var>=T) = <strong>0.0005922426</strong>，<var>P</var>(<var>B</var>=F,<var>J</var>=T,<var>M</var>=T) = <strong>0.0014918576</strong>。</li>
+        <li>归一化（分母 0.0020841002）：<var>P</var>(<var>B</var>=T ∣ <var>J</var>=T, <var>M</var>=T) ≈ <strong>0.284172</strong>（28.42%），<var>P</var>(<var>B</var>=F ∣ <var>J</var>=T, <var>M</var>=T) ≈ <strong>0.715828</strong>。</li>
+      </ol>
+    </div>
+
+    <pre><code class="language-python">import itertools
+P_B, P_E = {True: 0.001, False: 0.999}, {True: 0.002, False: 0.998}
+P_A = {(True,True):0.95, (True,False):0.94, (False,True):0.29, (False,False):0.001}
+P_J, P_M = {True: 0.90, False: 0.05}, {True: 0.70, False: 0.01}
+
+joint = lambda b,e,a: P_B[b]*P_E[e]*(P_A[(b,e)] if a else 1-P_A[(b,e)])*(P_J[a])*(P_M[a])
+unnorm = {b: sum(joint(b, e, a) for e, a in itertools.product([True, False], repeat=2)) for b in [True, False]}
+print("P(B=T | J=T, M=T) =", round(unnorm[True] / (unnorm[True] + unnorm[False]), 6))</code></pre>
+
+    <div class="box warn">
+      <p><strong>基率谬误与对撞误判</strong>：两人同时来电似然很高，但因盗窃基础先验仅 0.1%，后验仍只有 28.42%；此外观测 V 型结构中心结点（如听到警报）会打开原因之间的相关性，不可仍当成独立。</p>
+    </div>
+  </section>
+
+  <section id="s8">
+    <h2>马尔可夫决策过程与值迭代</h2>
+    <p>当序贯决策遇到<strong>随机动作转移</strong>时，固定路径会因滑偏而失效，智能体必须求取覆盖每个状态的全局反馈策略 <var>π</var>(<var>s</var>)。</p>
+
+    <div class="box def">
+      <p><strong>MDP 五元组 (<var>S</var>, <var>A</var>, <var>P</var>, <var>R</var>, <var>γ</var>)</strong>：状态集 <var>S</var>、动作集 <var>A</var>、转移概率 <var>P</var>(<var>s</var>′∣<var>s</var>,<var>a</var>)、奖励函数 <var>R</var>(<var>s</var>,<var>a</var>,<var>s</var>′) 与折扣因子 <var>γ</var> ∈ [0, 1)。最优值函数 <var>V</var><sup>*</sup> 满足<strong>贝尔曼最优方程</strong>：</p>
+      <div class="math"><var>V</var><sup>*</sup>(<var>s</var>) = max<sub><var>a</var> ∈ <var>A</var></sub> ∑<sub><var>s</var>′ ∈ <var>S</var></sub> <var>P</var>(<var>s</var>′ ∣ <var>s</var>, <var>a</var>) [ <var>R</var>(<var>s</var>, <var>a</var>, <var>s</var>′) + <var>γ</var> <var>V</var><sup>*</sup>(<var>s</var>′) ]</div>
+    </div>
+
+    <div class="box thm">
+      <p><strong>定理（值迭代的 <var>γ</var>-压缩收敛性）</strong>：定义贝尔曼最优算子 (<var>TV</var>)(<var>s</var>) 为上式右侧。若 0 ≤ <var>γ</var> &lt; 1，则 ‖<var>TU</var> − <var>TV</var>‖<sub>∞</sub> ≤ <var>γ</var> ‖<var>U</var> − <var>V</var>‖<sub>∞</sub>。</p>
+      <p><strong>证明思路</strong>：设 <var>TU</var>(<var>s</var>) ≥ <var>TV</var>(<var>s</var>) 且 <var>a</var><sup>*</sup> 使 <var>TU</var>(<var>s</var>) 取最大，则 <var>TV</var>(<var>s</var>) 不小于在 <var>V</var> 下取同一 <var>a</var><sup>*</sup> 的值，做差后即时奖励抵消，仅余 ∑<var>P</var>·<var>γ</var>(<var>U</var>(<var>s</var>′)−<var>V</var>(<var>s</var>′)) ≤ <var>γ</var>‖<var>U</var>−<var>V</var>‖<sub>∞</sub>。由 Banach 不动点定理，<var>V</var><sub><var>k</var>+1</sub> = <var>T</var><var>V</var><sub><var>k</var></sub> 必按 <var>γ</var><sup><var>k</var></sup> 指数收敛至唯一解 <var>V</var><sup>*</sup>。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例题：经典 3×4 随机网格——两轮值迭代手算与 Python 收敛表</strong></p>
+      <p>3×4 网格中 (1,1) 为墙，(0,3) 为 +1 终点，(1,3) 为 −1 陷阱（终局态值固定）。非终局态步奖 <var>R</var>=−0.04，<var>γ</var>=0.9；动作以 0.8 按目标方向移动、各 0.1 向左右垂直滑偏（撞墙留原地）。初值 <var>V</var><sub>0</sub>=0：</p>
+      <ul>
+        <li><strong><var>k</var> = 1 手算</strong>：(0,2) 选 <code>R</code> 得 0.8(−0.04+0.9×1) + 0.2(−0.04+0) = <strong>+0.6800</strong>；其余普通格均得 <strong>−0.0400</strong>。</li>
+        <li><strong><var>k</var> = 2 手算</strong>：(0,1) 选 <code>R</code> 得 0.8(−0.04+0.9×0.68) + 0.2(−0.04+0.9×(−0.04)) = <strong>+0.4424</strong>；(1,2) 选 <code>U</code> 得 0.8(−0.04+0.9×0.68) + 0.1(−0.04+0.9×(−0.04)) + 0.1(−0.04−0.9) = <strong>+0.3560</strong>。</li>
+      </ul>
+      <table>
+        <thead><tr><th>轮数</th><th>(0,0)</th><th>(0,1)</th><th>(0,2)</th><th>(1,0)</th><th>(1,2)</th><th>(2,0)</th><th>(2,1)</th><th>(2,2)</th><th>(2,3)</th></tr></thead>
+        <tbody>
+          <tr><td><var>k</var>=0</td><td>0.0000</td><td>0.0000</td><td>0.0000</td><td>0.0000</td><td>0.0000</td><td>0.0000</td><td>0.0000</td><td>0.0000</td><td>0.0000</td></tr>
+          <tr><td><var>k</var>=1</td><td>−0.0400</td><td>−0.0400</td><td>+0.6800</td><td>−0.0400</td><td>−0.0400</td><td>−0.0400</td><td>−0.0400</td><td>−0.0400</td><td>−0.0400</td></tr>
+          <tr><td><var>k</var>=2</td><td>−0.0760</td><td>+0.4424</td><td>+0.7376</td><td>−0.0760</td><td>+0.3560</td><td>−0.0760</td><td>−0.0760</td><td>−0.0760</td><td>−0.0760</td></tr>
+          <tr><td><var>k</var>=5</td><td>+0.4552</td><td>+0.6403</td><td>+0.7933</td><td>+0.2608</td><td>+0.4804</td><td>+0.0498</td><td>+0.1572</td><td>+0.3063</td><td>+0.0522</td></tr>
+          <tr><td><var>k</var>=10</td><td>+0.5087</td><td>+0.6495</td><td>+0.7954</td><td>+0.3963</td><td>+0.4864</td><td>+0.2911</td><td>+0.2518</td><td>+0.3440</td><td>+0.1283</td></tr>
+          <tr><td><var>k</var>=23</td><td><strong>+0.5094</strong></td><td><strong>+0.6496</strong></td><td><strong>+0.7954</strong></td><td><strong>+0.3985</strong></td><td><strong>+0.4864</strong></td><td><strong>+0.2965</strong></td><td><strong>+0.2540</strong></td><td><strong>+0.3448</strong></td><td><strong>+0.1299</strong></td></tr>
+        </tbody>
+      </table>
+      <p>第 23 轮收敛（max diff = 7.73×10<sup>−8</sup>），最优策略 <var>π</var><sup>*</sup> 为：行0 <code>R R R [+1]</code>，行1 <code>U WALL U [-1]</code>，行2 <code>U R U L</code>（注意 (2,3) 宁可先向左 <code>L</code> 也不冒险在 −1 旁向上）。</p>
+    </div>
+
+    <pre><code class="language-python">ROWS, COLS, WALL, TERMS = 3, 4, (1, 1), {(0, 3): 1.0, (1, 3): -1.0}
+R_STEP, GAMMA = -0.04, 0.9
+DIRS = {"U":(-1,0), "D":(1,0), "L":(0,-1), "R":(0,1)}
+PERP = {"U":("L","R"), "D":("L","R"), "L":("U","D"), "R":("U","D")}
+step = lambda s, a: (s[0]+DIRS[a][0], s[1]+DIRS[a][1]) if 0 &lt;= s[0]+DIRS[a][0] &lt; ROWS and 0 &lt;= s[1]+DIRS[a][1] &lt; COLS and (s[0]+DIRS[a][0], s[1]+DIRS[a][1]) != WALL else s
+
+V = {(r, c): TERMS.get((r, c), 0.0) for r in range(ROWS) for c in range(COLS) if (r, c) != WALL}
+for _ in range(50):
+    V_new, diff = {}, 0.0
+    for s in V:
+        if s in TERMS: V_new[s] = TERMS[s]
+        else:
+            V_new[s] = max(sum(p*(R_STEP + GAMMA*V[step(s, act)]) for p, act in [(0.8,a),(0.1,PERP[a][0]),(0.1,PERP[a][1])]) for a in DIRS)
+            diff = max(diff, abs(V_new[s] - V[s]))
+    V = V_new
+    if diff &lt; 1e-7: break</code></pre>
+
+    <div class="box warn">
+      <p><strong>混淆值迭代与策略迭代，或忘记 <var>γ</var> &lt; 1</strong>：值迭代用 max 直接迭代值函数；策略迭代交替做固定策略估值与贪心改进。在有环的无限时域问题中取 <var>γ</var> = 1 且无负代价会导致值函数发散。</p>
+    </div>
+  </section>
+
+  <section id="exercises">
+    <h2>习题与解答</h2>
+    <div class="exercises"><ol>
+      <li><strong>[基础 · PEAS 与环境属性]</strong> 为“自动垃圾分拣机械臂”写出 PEAS，并判断可观测性、确定性、回合/序贯性及静态/动态属性。
+        <details class="sol"><summary>查看解答</summary>
+          <p><strong>PEAS</strong>：P 为分拣准确率、每分钟分拣量与误抓率；E 为传送带、光照与混杂垃圾；A 为机械臂关节电机与吸盘/抓手；S 为 RGB-D 相机、光电触发器与力矩传感器。<strong>环境属性</strong>：部分可观测（遮挡）、随机（滑移与重心误差）、近似回合式（单件识别独立，但箱满存在弱序贯性）、动态（推理时传送带仍在移动）。</p>
+        </details>
+      </li>
+      <li><strong>[基础 · BFS 与 UCS 差异]</strong> 构造一个 3 结点图说明为什么 BFS 在加权图非最优，且 UCS 不能在生成邻居时提前判定目标。
+        <details class="sol"><summary>查看解答</summary>
+          <p>设 <var>S</var>→<var>G</var>(10)、<var>S</var>→<var>A</var>(2)、<var>A</var>→<var>G</var>(3)。BFS 一步即见 <var>G</var> 返回代价 10；UCS 若生成 <var>G</var> 就退出同样错失代价 5 的 <var>S</var>→<var>A</var>→<var>G</var>，必须等到从优先队列弹出 <var>G</var> 时才停止。</p>
+        </details>
+      </li>
+      <li><strong>[进阶 · 启发式组合]</strong> 若 <var>h</var><sub>1</sub>, <var>h</var><sub>2</sub> 均一致，证明 max(<var>h</var><sub>1</sub>, <var>h</var><sub>2</sub>) 也一致，并说明 <var>h</var><sub>1</sub> + <var>h</var><sub>2</sub> 为何不保可采纳性。
+        <details class="sol"><summary>查看解答</summary>
+          <p>对任意边 (<var>n</var>,<var>a</var>,<var>n</var>′)，<var>h</var><sub>1</sub>(<var>n</var>) ≤ <var>c</var> + <var>h</var><sub>1</sub>(<var>n</var>′) ≤ <var>c</var> + max(<var>h</var><sub>1</sub>(<var>n</var>′),<var>h</var><sub>2</sub>(<var>n</var>′))，同理对 <var>h</var><sub>2</sub>(<var>n</var>) 成立，故 max(<var>h</var><sub>1</sub>(<var>n</var>),<var>h</var><sub>2</sub>(<var>n</var>)) ≤ <var>c</var> + max(<var>h</var><sub>1</sub>(<var>n</var>′),<var>h</var><sub>2</sub>(<var>n</var>′)) 且在目标态为 0，从而一致。而两可采纳函数之和在 <var>h</var><sub>1</sub>=<var>h</var><sub>2</sub>=<var>h</var><sup>*</sup> 时为 2<var>h</var><sup>*</sup> &gt; <var>h</var><sup>*</sup>，破坏可采纳性。</p>
+        </details>
+      </li>
+      <li><strong>[进阶 · 八数码一致性]</strong> 结合单步移动证明八数码曼哈顿距离 <var>h</var><sub>2</sub> 满足一致性。
+        <details class="sol"><summary>查看解答</summary>
+          <p>每步操作恰好将与空格相邻的 1 个数字正交移动 1 格，其到目标的曼哈顿距离至多减少 1，其余数字距离不变，故 <var>h</var><sub>2</sub>(<var>n</var>) − <var>h</var><sub>2</sub>(<var>n</var>′) ≤ 1 = <var>c</var>(<var>n</var>,<var>a</var>,<var>n</var>′)，移项即得一致性不等式，且 <var>h</var><sub>2</sub>(<var>G</var>)=0。</p>
+        </details>
+      </li>
+      <li><strong>[进阶 · Alpha-Beta 顺序敏感性]</strong> 若将第 4 章三层树根 <var>A</var> 的左右分支互换（先搜 <var>C</var> 再搜 <var>B</var>），根值与剪枝数量如何变化？
+        <details class="sol"><summary>查看解答</summary>
+          <p>根值仍为 6。先搜 <var>C</var>→<var>F</var>[2,1] 得 <var>β</var>=2，因 <var>A</var> 尚无下界（<var>α</var>=−∞）无法剪掉 <var>G</var>；进入 <var>G</var> 读 9 ≥ 2 剪掉叶 4，得 <var>C</var>=2, <var>α</var>=2；再进 <var>B</var> 读 <var>D</var>[5,6] 得 <var>β</var>=6，进 <var>E</var> 读 7 ≥ 6 剪掉叶 4。共评估 6 个叶子、剪枝 2 个（原顺序评估 5 个、剪枝 3 个）。</p>
+        </details>
+      </li>
+      <li><strong>[进阶 · AC-3 与 MRV]</strong> 4 门课 <var>C</var><sub>1</sub>..<var>C</var><sub>4</sub> 时段均在 {1,2,3}，约束 <var>C</var><sub>1</sub>≠<var>C</var><sub>2</sub>, <var>C</var><sub>2</sub>≠<var>C</var><sub>3</sub>, <var>C</var><sub>3</sub>≠<var>C</var><sub>4</sub>, <var>C</var><sub>1</sub>&lt;<var>C</var><sub>4</sub>。运行 AC-3 后值域如何？MRV 选哪个变量？
+        <details class="sol"><summary>查看解答</summary>
+          <p>弧 (<var>C</var><sub>1</sub>,<var>C</var><sub>4</sub>) 删去 <var>C</var><sub>1</sub>=3 得 {1,2}；反向弧 (<var>C</var><sub>4</sub>,<var>C</var><sub>1</sub>) 删去 <var>C</var><sub>4</sub>=1 得 {2,3}；不等号约束不删值。最终 <var>D</var>(<var>C</var><sub>1</sub>)={1,2}, <var>D</var>(<var>C</var><sub>4</sub>)={2,3}，其余为 {1,2,3}。由 MRV 优先从 <var>C</var><sub>1</sub> 或 <var>C</var><sub>4</sub> 开始分支（度均为 2）。</p>
+        </details>
+      </li>
+      <li><strong>[进阶 · CNF 与归结]</strong> 将 (<var>A</var>∧<var>B</var>)⇒(<var>C</var>∨<var>D</var>) 与 (<var>C</var>⇔<var>A</var>) 化为 CNF，并在 <var>A</var>=T, <var>B</var>=T, <var>D</var>=F 下用归结证明 <var>C</var>=T。
+        <details class="sol"><summary>查看解答</summary>
+          <p>CNF 为 (¬<var>A</var>∨¬<var>B</var>∨<var>C</var>∨<var>D</var>) ∧ (¬<var>C</var>∨<var>A</var>) ∧ (¬<var>A</var>∨<var>C</var>)。加入事实 <var>A</var>, <var>B</var>, ¬<var>D</var> 与否定目标 ¬<var>C</var>，直接将 <var>A</var> 与 (¬<var>A</var>∨<var>C</var>) 归结得 <var>C</var>，再与 ¬<var>C</var> 归结得 □。</p>
+        </details>
+      </li>
+      <li><strong>[综合 · d-分离与剪枝]</strong> 在防盗报警器网络中：（1）未给定时与给定 <var>A</var> 时，<var>J</var> 与 <var>M</var> 是否独立？（2）求 <var>P</var>(<var>J</var>∣<var>B</var>=T) 时哪个结点可直接删去？
+        <details class="sol"><summary>查看解答</summary>
+          <p>（1）<var>J</var>←<var>A</var>→<var>M</var> 为共因叉：未观测 <var>A</var> 时不独立，给定 <var>A</var> 后阻塞从而条件独立；（2）<var>M</var> 是无观测后代的叶子结点，∑<sub><var>m</var></sub><var>P</var>(<var>m</var>∣<var>A</var>)=1，可直接从图中安全删去。</p>
+        </details>
+      </li>
+      <li><strong>[综合 · 折扣与惩罚对策略的重塑]</strong> 在第 8 章网格中，若保持步奖 −0.04 不变把 <var>γ</var> 降为 0.1，或者保持 <var>γ</var>=0.9 把步奖改为 −2.0，最优策略会有何质变？
+        <details class="sol"><summary>查看解答</summary>
+          <p>当 <var>γ</var>=0.1 时，远端 +1 经多步衰减趋近于 0，策略变得极度短视；当步奖变为 −2.0 时，多绕一步扣 2 分大于终局 +1/−1 差异，智能体甚至会<strong>主动冲向最近的 −1 陷阱</strong>以求尽早结束扣分。</p>
+        </details>
+      </li>
+    </ol></div>
+  </section>
+
+  <section id="reading">
+    <h2>延伸阅读</h2>
+    <ul class="reading-list">
+      <li><a href="https://aima.cs.berkeley.edu/">Artificial Intelligence: A Modern Approach (AIMA, 4th ed.) · Stuart Russell &amp; Peter Norvig 官方主页与配套代码库</a></li>
+      <li><a href="https://inst.eecs.berkeley.edu/~cs188/">UC Berkeley CS188: Introduction to Artificial Intelligence · 课程讲义、吃豆人搜索与 MDP 经典实验</a></li>
+      <li><a href="https://stanford-cs221.github.io/autumn2024/">Stanford CS221: Artificial Intelligence: Principles and Techniques · 从搜索、CSP、贝叶斯网络到强化学习的系统课程</a></li>
+    </ul>
+  </section>
+
+  <div class="summary-card"><h2>本讲要点</h2><ul>
+    <li><strong>理性与环境</strong>：智能体依据感知历史最大化期望性能度量；PEAS 与环境属性决定架构设计。</li>
+    <li><strong>搜索与剪枝</strong>：UCS 保正权最优，A* 需一致性保证带闭集图搜索最优；Alpha-Beta 在零和树中保值减半有效深度；AC-3 借弧传播前置消解 CSP 冲突。</li>
+    <li><strong>逻辑、概率与 MDP</strong>：CNF 归结实现命题反驳完备；贝叶斯网络以局部独立压缩联合分布；贝尔曼算子借 <var>γ</var>-压缩保证值迭代收敛至最优策略。</li>
+  </ul></div>
+  <div class="pager"><a href="/notes/">← 全部讲义</a><a href="/core/#course-ai">在学习路线中查看这门课 →</a></div>
+</main>
+<footer>拾光 · 计算机科学学习资料</footer>
+</body>
+</html>

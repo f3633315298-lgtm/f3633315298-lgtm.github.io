@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="zh-CN" data-sky="article">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>计算机视觉 · 完整讲义 · 拾光</title>
+<meta name="description" content="计算机视觉完整中文讲义：从数字图像与色彩空间、线性滤波与特征检测、针孔几何与单应性，到卷积架构算力核算、目标检测、语义分割、Vision Transformer 与视觉系统评估陷阱。">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/notes/notes.css">
+<link rel="stylesheet" href="/assets/celestial.css">
+</head>
+<body>
+<header><nav><a href="/">拾光</a><a href="/path/">登神之路</a><a href="/notes/">完整讲义</a><a href="/roadmap/">四年学习地图</a><a href="/core/sequence/">课程指南</a></nav></header>
+<main class="notes">
+  <p class="crumb">拾光讲义 · 选方向</p>
+  <h1>计算机视觉：从像素几何到现代视觉理解</h1>
+  <p class="lead">计算机视觉致力于从二维离散像素阵列中恢复三维几何结构与高层语义。本讲义贯通经典信号处理、多视图几何与现代深度视觉网络，所有核心结论均附带手算与代码核对。</p>
+  <p class="meta"><span><b>先修</b>　线代、多元微积分、深度学习基础</span><span><b>建议用时</b>　8–10 小时</span><span><b>学完你能</b>　手算滤波与相机投影、核算 CNN/ViT 算力、手算 IoU/NMS/mAP/mIoU 并识别评估陷阱</span></p>
+
+  <nav class="toc" aria-label="本讲义目录"><h2>目录</h2><ol>
+    <li><a href="#s1">数字图像表示与色彩空间</a></li>
+    <li><a href="#s2">线性滤波、互相关与可分离卷积</a></li>
+    <li><a href="#s3">图像梯度、Canny 边缘与 Harris 角点</a></li>
+    <li><a href="#s4">针孔相机几何与单应性</a></li>
+    <li><a href="#s5">卷积视觉架构演进与算力核算</a></li>
+    <li><a href="#s6">目标检测核心机制：IoU、NMS 与 mAP</a></li>
+    <li><a href="#s7">语义分割与实例分割</a></li>
+    <li><a href="#s8">Vision Transformer（ViT）</a></li>
+    <li><a href="#s9">视觉系统评估与常见陷阱</a></li>
+    <li><a href="#exercises">习题与解答</a></li>
+    <li><a href="#reading">延伸阅读</a></li>
+  </ol></nav>
+
+  <!-- ==================== 第 1 章 ==================== -->
+  <section id="s1">
+    <h2>数字图像表示与色彩空间</h2>
+
+    <p><strong>直觉动机</strong>：对计算机而言，图像只是按网格排列的离散数字表。理清内存索引与几何坐标的对应、以及不同色彩空间如何解耦亮度与色度，是避免通道错位与光照敏感的起点。</p>
+
+    <div class="box def">
+      <p><strong>数字图像与坐标约定</strong>：高 <var>H</var>、宽 <var>W</var>、通道 <var>C</var> 的图像是张量 <var>I</var> ∈ ℤ<sup><var>H</var>×<var>W</var>×<var>C</var></sup>（8 位 <code>uint8</code> 取值 [0, 255]）。</p>
+      <ul>
+        <li><strong>内存索引</strong>：行主序 <code>I[y, x, c]</code>（第 <var>y</var> 行、第 <var>x</var> 列、第 <var>c</var> 通道），原点 (0, 0) 在<strong>左上角</strong>，<var>y</var> 向下、<var>x</var> 向右递增。</li>
+        <li><strong>几何坐标</strong>：投影公式常写为列向量 (<var>u</var>, <var>v</var>)<sup>T</sup>，其中 <var>u</var>=<var>x</var> 为列、<var>v</var>=<var>y</var> 为行，与 <code>I[y, x]</code> 顺序相反。</li>
+      </ul>
+    </div>
+
+    <h3>RGB、BT.601 灰度与 HSV 的转换分析</h3>
+    <p><strong>RGB</strong> 面向硬件采集与显示，但亮度与颜色高度耦合（阴影下同色物体数值整体缩放）。<strong>ITU-R BT.601</strong> 按人眼对绿、红、蓝的敏感度加权合成灰度亮度 <var>Y</var>：</p>
+    <div class="math"><var>Y</var> = 0.299 <var>R</var> + 0.587 <var>G</var> + 0.114 <var>B</var></div>
+
+    <p><strong>HSV</strong> 将颜色解耦为色相 <var>H</var> ∈ [0°, 360°)、饱和度 <var>S</var> ∈ [0, 1] 与明度 <var>V</var> ∈ [0, 1]。令 <var>r</var>=<var>R</var>/255, <var>g</var>=<var>G</var>/255, <var>b</var>=<var>B</var>/255，<var>C</var><sub>max</sub>=max(<var>r</var>,<var>g</var>,<var>b</var>)，<var>C</var><sub>min</sub>=min(<var>r</var>,<var>g</var>,<var>b</var>)，Δ=<var>C</var><sub>max</sub>−<var>C</var><sub>min</sub>：</p>
+    <div class="math"><var>V</var> = <var>C</var><sub>max</sub> , &nbsp;&nbsp; <var>S</var> = <span class="frac"><span>Δ</span><span><var>C</var><sub>max</sub></span></span> (<var>C</var><sub>max</sub>&gt;0) , &nbsp;&nbsp; <var>H</var> = 60° × { (<span class="frac"><span><var>g</var>−<var>b</var></span><span>Δ</span></span> mod 6) [<var>r</var>]； (<span class="frac"><span><var>b</var>−<var>r</var></span><span>Δ</span></span>+2) [<var>g</var>]； (<span class="frac"><span><var>r</var>−<var>g</var></span><span>Δ</span></span>+4) [<var>b</var>] }</div>
+    <p>括号标注最大值所在通道；当 Δ=0（中性灰）时，工程上置 <var>H</var>=0°。</p>
+
+    <div class="box ex">
+      <p><strong>例 1.1（RGB 到 BT.601 灰度与 HSV 手算）</strong>：某像素为 (<var>R</var>, <var>G</var>, <var>B</var>) = (204, 102, 51)，求其 BT.601 灰度值 <var>Y</var> 与 HSV 表示。</p>
+      <p><strong>解</strong>：</p>
+      <ol>
+        <li><strong>BT.601 灰度</strong>：<var>Y</var> = 0.299 × 204 + 0.587 × 102 + 0.114 × 51 = 60.996 + 59.874 + 5.814 = <strong>126.684</strong>（取整为 <code>uint8</code> 值 <strong>127</strong>）。</li>
+        <li><strong>归一化与极值</strong>：<var>r</var> = 204/255 = 0.80，<var>g</var> = 102/255 = 0.40，<var>b</var> = 51/255 = 0.20。故 <var>C</var><sub>max</sub> = <var>r</var> = 0.80，<var>C</var><sub>min</sub> = 0.20，Δ = 0.60。</li>
+        <li><strong>HSV 分量</strong>：明度 <var>V</var> = <strong>0.80</strong>；饱和度 <var>S</var> = 0.60 / 0.80 = <strong>0.75</strong>；因最大值在红色通道，<var>H</var> = 60° × ((0.40 − 0.20) / 0.60 mod 6) = 60° × (1/3) = <strong>20°</strong>（橙红调）。</li>
+      </ol>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：</p>
+      <ul>
+        <li><strong>OpenCV 的 BGR 与截断 HSV</strong>：<code>cv2.imread()</code> 默认按 <strong>BGR</strong> 顺序读入而非 RGB；且其 8 位 HSV 为塞进 <code>uint8</code>（[0, 255]），把 <var>H</var> 除以 2 压缩到 [0, 179]，把 <var>S, V</var> 映射到 [0, 255]。混用库时务必核对通道顺序与量化范围。</li>
+        <li><strong>把 <code>uint8</code> 直接相减求差</strong>：若 <code>I1</code>、<code>I2</code> 均为 <code>uint8</code>，计算 <code>10 - 50</code> 会无符号下溢回绕为 <code>216</code> 而非 <code>-40</code>。像素算术前必须先转为 <code>int32</code> 或 <code>float32</code>。</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ==================== 第 2 章 ==================== -->
+  <section id="s2">
+    <h2>线性滤波、互相关与可分离卷积</h2>
+
+    <p><strong>直觉动机</strong>：单像素无法区分白墙阴影与黑猫反光；检测边缘与去噪必须对邻域像素加权求和，这正是滑动窗口线性滤波的本质。</p>
+
+    <div class="box def">
+      <p><strong>互相关（Cross-Correlation）与卷积（Convolution）</strong>：对图像 <var>I</var> 与 (2<var>a</var>+1)×(2<var>b</var>+1) 滤波核 <var>K</var>，两者仅差核坐标 180° 翻转：</p>
+      <div class="math">(<var>I</var> ★ <var>K</var>)[<var>y</var>,<var>x</var>] = ∑<sub><var>i</var>=−<var>a</var></sub><sup><var>a</var></sup> ∑<sub><var>j</var>=−<var>b</var></sub><sup><var>b</var></sup> <var>I</var>[<var>y</var>+<var>i</var>,<var>x</var>+<var>j</var>] · <var>K</var>[<var>a</var>+<var>i</var>,<var>b</var>+<var>j</var>] &nbsp;&nbsp;（互相关）</div>
+      <div class="math">(<var>I</var> ∗ <var>K</var>)[<var>y</var>,<var>x</var>] = ∑<sub><var>i</var>=−<var>a</var></sub><sup><var>a</var></sup> ∑<sub><var>j</var>=−<var>b</var></sub><sup><var>b</var></sup> <var>I</var>[<var>y</var>−<var>i</var>,<var>x</var>−<var>j</var>] · <var>K</var>[<var>a</var>+<var>i</var>,<var>b</var>+<var>j</var>] &nbsp;&nbsp;（卷积）</div>
+      <p>数学卷积满足交换律与结合律；PyTorch <code>nn.Conv2d</code> 实际执行无翻转的互相关（训练权重可吸收翻转）。</p>
+    </div>
+
+    <h3>边界填充与可分离高斯核复杂度证明</h3>
+    <p>边界填充常见策略：<strong>Valid</strong> 不填充，输出缩为 (<var>H</var>−<var>k</var>+1)×(<var>W</var>−<var>k</var>+1)；<strong>Zero Padding</strong> 外围补 0 保持尺寸，但会引入暗边伪影；<strong>Reflect / Replicate</strong> 镜像或复制边缘以平滑边界。</p>
+
+    <div class="box thm">
+      <p><strong>可分离核把 <var>k</var><sup>2</sup> 降为 2<var>k</var> 的计算量证明</strong>：二维各向同性高斯核可分解为两个一维高斯函数乘积：</p>
+      <div class="math"><var>G</var>(<var>i</var>,<var>j</var>) = <span class="frac"><span>1</span><span>2π<var>σ</var><sup>2</sup></span></span> exp(−<span class="frac"><span><var>i</var><sup>2</sup>+<var>j</var><sup>2</sup></span><span>2<var>σ</var><sup>2</sup></span></span>) = [<span class="frac"><span>1</span><span>√(2π)<var>σ</var></span></span> exp(−<span class="frac"><span><var>i</var><sup>2</sup></span><span>2<var>σ</var><sup>2</sup></span></span>)] · [<span class="frac"><span>1</span><span>√(2π)<var>σ</var></span></span> exp(−<span class="frac"><span><var>j</var><sup>2</sup></span><span>2<var>σ</var><sup>2</sup></span></span>)] = <var>g</var>[<var>i</var>] · <var>g</var>[<var>j</var>]</div>
+      <p>离散核矩阵秩为 1，即 <var>K</var> = <var>u v</var><sup>T</sup>。交换互相关求和顺序：</p>
+      <div class="math">(<var>I</var> ★ <var>K</var>)[<var>y</var>,<var>x</var>] = ∑<sub><var>i</var>=−<var>a</var></sub><sup><var>a</var></sup> <var>u</var>[<var>i</var>] · (∑<sub><var>j</var>=−<var>a</var></sub><sup><var>a</var></sup> <var>I</var>[<var>y</var>+<var>i</var>,<var>x</var>+<var>j</var>] · <var>v</var>[<var>j</var>])</div>
+      <p><strong>算力对比（输出保持 <var>H</var>×<var>W</var>）</strong>：直接 2D 滤波需 <var>H·W·k</var><sup>2</sup> 次乘加（MACs）；拆分后先做 1×<var>k</var> 水平滤波（<var>H·W·k</var>）再做 <var>k</var>×1 垂直滤波（<var>H·W·k</var>），总计 <strong>2<var>H·W·k</var></strong> 次，压缩比为 2/<var>k</var>（如 <var>k</var>=15 时仅需 13.3% 算力）。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 2.1（5×5 图像上的 3×3 Sobel 核手算与可分离 NumPy 核对）</strong>：给定 5×5 灰度图 <var>I</var>（左侧暗区 10、右侧亮区 50，中心点 [2, 2] 偏亮为 60）与 Sobel 水平梯度核 <var>K<sub>x</sub></var>（以互相关方向定义为右减左）：</p>
+      <div class="math"><var>I</var> = [[10,10,50,50,50], [10,10,50,50,50], [10,20,60,50,50], [10,10,50,50,50], [10,10,50,50,50]] , &nbsp;&nbsp; <var>K<sub>x</sub></var> = [[−1,0,1], [−2,0,2], [−1,0,1]]</div>
+      <p><strong>手算过程（Valid 模式，输出 3×3）</strong>：</p>
+      <ul>
+        <li><strong>输出 [1, 0]（对应原图中心 [2, 1]）</strong>：取 <var>I</var>[1:4, 0:3] = [[10,10,50], [10,20,60], [10,10,50]]，与 <var>K<sub>x</sub></var> 逐元素相乘求和 = (−10+50) + (−20+120) + (−10+50) = 40 + 100 + 40 = <strong>180</strong>（位于暗到亮跳变正上方，响应最强）。</li>
+        <li><strong>输出 [1, 1]（对应原图中心 [2, 2]）</strong>：取 <var>I</var>[1:4, 1:4] = [[10,50,50], [20,60,50], [10,50,50]]，求和 = (−10+50) + (−40+100) + (−10+50) = 40 + 60 + 40 = <strong>140</strong>。</li>
+        <li><strong>输出 [1, 2]（对应原图中心 [2, 3]）</strong>：取 <var>I</var>[1:4, 2:5] = [[50,50,50], [60,50,50], [50,50,50]]，求和 = 0 + (−120+100) + 0 = <strong>−20</strong>。</li>
+      </ul>
+      <p>若采用 <code>p = 1</code> 零填充保持 5×5 输出，最左侧第 0 列中心 [2, 0] 左侧补 0，其响应为 (0+10) + (0+40) + (0+10) = <strong>60</strong>（伪边界响应），最右侧第 4 列为 <strong>−200</strong>。此外，<var>K<sub>x</sub></var> 本身也是可分离核：<var>K<sub>x</sub></var> = [1, 2, 1]<sup>T</sup> · [−1, 0, 1]（先水平差分、再垂直平滑）。</p>
+    </div>
+
+    <pre><code class="language-python">import numpy as np
+
+I = np.array([
+    [10, 10, 50, 50, 50],
+    [10, 10, 50, 50, 50],
+    [10, 20, 60, 50, 50],
+    [10, 10, 50, 50, 50],
+    [10, 10, 50, 50, 50],
+], dtype=np.float64)
+Kx = np.array([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype=np.float64)
+
+# 1. Valid 2D 互相关 (3x3)
+valid = np.array([[np.sum(I[y:y+3, x:x+3] * Kx) for x in range(3)] for y in range(3)])
+# valid 结果: [[170, 150, -10], [180, 140, -20], [170, 150, -10]]
+
+# 2. 可分离实现验证: Kx = u @ v
+u = np.array([1.0, 2.0, 1.0])
+v = np.array([-1.0, 0.0, 1.0])
+T = np.array([[np.sum(I[y, x:x+3] * v) for x in range(3)] for y in range(5)])
+sep = np.array([[np.sum(T[y:y+3, x] * u) for x in range(3)] for y in range(3)])
+assert np.allclose(valid, sep)</code></pre>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：手算 Sobel 时混淆“卷积”与“互相关”会导致梯度符号恰好相反。若严格使用数学卷积（翻转 180°）求向右偏导 ∂<var>I</var>/∂<var>x</var>，卷积核必须写作左正右负 <code>[[1, 0, -1], [2, 0, -2], [1, 0, -1]]</code>；翻转后与互相关核 <code>[[-1, 0, 1], ...]</code> 结果完全一致。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 3 章 ==================== -->
+  <section id="s3">
+    <h2>图像梯度、Canny 边缘与 Harris 角点</h2>
+
+    <p><strong>直觉动机</strong>：平坦区毫无辨识度，边缘只能约束垂直边缘方向的位移（沿切向滑动无法察觉，即孔径问题），唯有在两个正交方向同时剧烈变化的<strong>角点</strong>才能在多视图间唯一锚定位置。</p>
+
+    <div class="box def">
+      <p><strong>图像梯度</strong>：由水平导数 <var>I<sub>x</sub></var> 与垂直导数 <var>I<sub>y</sub></var> 构成梯度 ∇<var>I</var> = (<var>I<sub>x</sub></var>, <var>I<sub>y</sub></var>)<sup>T</sup>，幅值与方向为：</p>
+      <div class="math"><var>M</var>(<var>x</var>,<var>y</var>) = √(<var>I<sub>x</sub></var><sup>2</sup> + <var>I<sub>y</sub></var><sup>2</sup>) , &nbsp;&nbsp; <var>θ</var>(<var>x</var>,<var>y</var>) = atan2(<var>I<sub>y</sub></var>, <var>I<sub>x</sub></var>)</div>
+    </div>
+
+    <h3>Canny 边缘检测四步流水线</h3>
+    <ol>
+      <li><strong>高斯平滑</strong>：先用标准差 <var>σ</var> 的可分离高斯核抑制高频噪点。</li>
+      <li><strong>梯度计算</strong>：用 Sobel 核求 <var>I<sub>x</sub>, I<sub>y</sub></var>、幅值 <var>M</var> 与方向 <var>θ</var>。</li>
+      <li><strong>非极大值抑制（NMS）</strong>：将 <var>θ</var> 量化到 0°, 45°, 90°, 135° 四轴之一，仅当像素幅值大于等于梯度正负方向两邻接像素时保留，否则置零，从而得到单像素宽细脊。</li>
+      <li><strong>双阈值滞后连接</strong>：设 <var>T</var><sub>high</sub> 与 <var>T</var><sub>low</sub>（常取 2:1–3:1）。<var>M</var> ≥ <var>T</var><sub>high</sub> 为<strong>强边缘</strong>直接保留；<var>M</var> &lt; <var>T</var><sub>low</sub> 丢弃；中间<strong>弱边缘</strong>仅当通过 8-邻域连通到强边缘时保留。</li>
+    </ol>
+
+    <h3>Harris 角点与结构张量特征值判据</h3>
+    <p>将局部窗口 <var>W</var> 移动微小偏移 (<var>u</var>, <var>v</var>)，亮度差平方和做一阶泰勒展开近似为二次型：</p>
+    <div class="math"><var>E</var>(<var>u</var>,<var>v</var>) = ∑<sub>(<var>x</var>,<var>y</var>)∈<var>W</var></sub> <var>w</var>(<var>x</var>,<var>y</var>) [<var>I</var>(<var>x</var>+<var>u</var>,<var>y</var>+<var>v</var>)−<var>I</var>(<var>x</var>,<var>y</var>)]<sup>2</sup> ≈ [<var>u</var>,<var>v</var>] <var>M</var> [<var>u</var>,<var>v</var>]<sup>T</sup></div>
+    <p>其中对称半正定矩阵 <var>M</var> = ∑<sub><var>W</var></sub> <var>w</var> [[<var>I<sub>x</sub></var><sup>2</sup>, <var>I<sub>x</sub>I<sub>y</sub></var>], [<var>I<sub>x</sub>I<sub>y</sub></var>, <var>I<sub>y</sub></var><sup>2</sup>]] 称为<strong>结构张量</strong>。</p>
+
+    <div class="box thm">
+      <p><strong>特征值判据与免分解响应</strong>：设 <var>M</var> 的特征值为 <var>λ</var><sub>1</sub> ≥ <var>λ</var><sub>2</sub> ≥ 0：</p>
+      <ul>
+        <li><var>λ</var><sub>1</sub>, <var>λ</var><sub>2</sub> 均小 ⇒ <strong>平坦区</strong>；<var>λ</var><sub>1</sub> ≫ <var>λ</var><sub>2</sub> ≈ 0 ⇒ <strong>边缘</strong>；<var>λ</var><sub>1</sub>, <var>λ</var><sub>2</sub> 均大 ⇒ <strong>角点</strong>。</li>
+      </ul>
+      <p>为免除逐像素特征分解，Harris 定义响应函数（经验常数 <var>k</var> ∈ [0.04, 0.06]）：</p>
+      <div class="math"><var>R</var> = det(<var>M</var>) − <var>k</var> · (trace(<var>M</var>))<sup>2</sup> = <var>λ</var><sub>1</sub><var>λ</var><sub>2</sub> − <var>k</var>(<var>λ</var><sub>1</sub>+<var>λ</var><sub>2</sub>)<sup>2</sup></div>
+      <p><var>R</var> &gt; 0 且较大为角点，<var>R</var> &lt; 0 为边缘，|<var>R</var>| 很小时为平坦区。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 3.1（Harris 结构张量与 Canny NMS 手算）</strong>：</p>
+      <p><strong>(1) Harris 判别</strong>：设单位权重窗口内有 4 个像素的梯度分别为 (3, 1), (2, −1), (1, 3), (−2, 2)，取 <var>k</var> = 0.04。计算 <var>M</var> 与 <var>R</var> 并对比纯垂直边缘梯度 (3, 0), (4, 0), (2, 0), (3, 0)。</p>
+      <p><strong>解</strong>：角点窗口 ∑<var>I<sub>x</sub></var><sup>2</sup> = 9+4+1+4 = 18，∑<var>I<sub>y</sub></var><sup>2</sup> = 1+1+9+4 = 15，∑<var>I<sub>x</sub>I<sub>y</sub></var> = 3−2+3−4 = 0。于是 <var>M</var> = [[18, 0], [0, 15]]，det(<var>M</var>) = 270，trace(<var>M</var>) = 33，响应 <var>R</var> = 270 − 0.04 × 33<sup>2</sup> = 270 − 43.56 = <strong>+226.44 &gt; 0</strong>（典型角点）。而纯边缘窗口 ∑<var>I<sub>x</sub></var><sup>2</sup> = 9+16+4+9 = 38，其余项为 0，det(<var>M</var>) = 0，<var>R</var> = 0 − 0.04 × 38<sup>2</sup> = <strong>−57.76 &lt; 0</strong>（典型边缘）。</p>
+      <p><strong>(2) Canny NMS 与滞后</strong>：设中心行梯度幅值为 [35, 58, 50]（梯度方向均为 0° 水平方向），且阈值 <var>T</var><sub>low</sub> = 30, <var>T</var><sub>high</sub> = 55。中心像素 58 大于左右邻居 35 与 50，经 NMS 保留且 58 ≥ 55 为强边缘；而右邻 50 因 50 &lt; 58 被 NMS 抑制归零（即使它大于 <var>T</var><sub>low</sub>），从而保证边缘仅宽 1 像素。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：Harris 角点具有<strong>旋转不变性</strong>（旋转只改变特征向量方向，不改特征值 <var>λ</var><sub>1</sub>, <var>λ</var><sub>2</sub>）与对亮度线性平移的不变性，但<strong>不具备尺度不变性</strong>——图像放大后，原本紧致的角点在固定窗口内会退化成一段平坦斜边。跨尺度匹配需要借助 LoG/DoG（如 SIFT）特征金字塔。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 4 章 ==================== -->
+  <section id="s4">
+    <h2>针孔相机几何与单应性</h2>
+
+    <p><strong>直觉动机</strong>：像素坐标本质上是三维射线穿过光心与成像面的交点。利用齐次坐标将外参刚体变换与内参投影写成矩阵乘积，就能把非线性的透视除法推迟到最后一步。</p>
+
+    <div class="box def">
+      <p><strong>针孔投影与内外参矩阵</strong>：三维世界点 <var>P<sub>w</sub></var>=[<var>X</var>,<var>Y</var>,<var>Z</var>,1]<sup>T</sup> 先经 3×4 <strong>外参矩阵</strong> [<var>R</var>|<var>t</var>] 变到相机坐标系 <var>P<sub>c</sub></var>=<var>R P<sub>w</sub></var>+<var>t</var>=[<var>X<sub>c</sub></var>,<var>Y<sub>c</sub></var>,<var>Z<sub>c</sub></var>]<sup>T</sup>，再经 3×3 <strong>内参矩阵</strong> <var>K</var> 投影到像素齐次坐标：</p>
+      <div class="math"><var>s</var> [<var>u</var>,<var>v</var>,1]<sup>T</sup> = <var>K</var> [<var>R</var>|<var>t</var>] [<var>X</var>,<var>Y</var>,<var>Z</var>,1]<sup>T</sup> , &nbsp;&nbsp; <var>K</var> = [[<var>f<sub>x</sub></var>,<var>γ</var>,<var>c<sub>x</sub></var>], [0,<var>f<sub>y</sub></var>,<var>c<sub>y</sub></var>], [0,0,1]]</div>
+      <p><var>f<sub>x</sub>, f<sub>y</sub></var> 为像素焦距，(<var>c<sub>x</sub>, c<sub>y</sub></var>) 为主点，<var>γ</var> 为偏斜因子（通常为 0），深度 <var>s</var>=<var>Z<sub>c</sub></var>。透视除法得 <var>u</var>=<var>f<sub>x</sub></var>(<var>X<sub>c</sub></var>/<var>Z<sub>c</sub></var>)+<var>c<sub>x</sub></var>，<var>v</var>=<var>f<sub>y</sub></var>(<var>Y<sub>c</sub></var>/<var>Z<sub>c</sub></var>)+<var>c<sub>y</sub></var>。</p>
+    </div>
+
+    <h3>平面单应性 H 的 8 自由度与 DLT 求解</h3>
+    <p>当场景点共面（如 <var>Z</var>=0）或相机纯旋转（<var>t</var>=0）时，两视图对应点满足 3×3 射影变换<strong>单应性矩阵</strong> <var>H</var>：<var>s</var>[<var>x</var>′,<var>y</var>′,1]<sup>T</sup> = <var>H</var>[<var>x</var>,<var>y</var>,1]<sup>T</sup>。</p>
+
+    <div class="box thm">
+      <p><strong>8 自由度与 DLT</strong>：<var>H</var> 有 9 个元素，但齐次映射允许整体缩放，消去 1 个尺度自由度后仅余 <strong>8 自由度</strong>。每组对应点 (<var>x</var>,<var>y</var>)↔(<var>x</var>′,<var>y</var>′) 消去 <var>s</var> 后给出 <strong>2 条线性方程</strong>：</p>
+      <div class="math"><var>h</var><sub>1</sub><var>x</var> + <var>h</var><sub>2</sub><var>y</var> + <var>h</var><sub>3</sub> − <var>x</var>′(<var>h</var><sub>7</sub><var>x</var> + <var>h</var><sub>8</sub><var>y</var> + <var>h</var><sub>9</sub>) = 0</div>
+      <div class="math"><var>h</var><sub>4</sub><var>x</var> + <var>h</var><sub>5</sub><var>y</var> + <var>h</var><sub>6</sub> − <var>y</var>′(<var>h</var><sub>7</sub><var>x</var> + <var>h</var><sub>8</sub><var>y</var> + <var>h</var><sub>9</sub>) = 0</div>
+      <p>至少需 <strong>4 组任意三点不共线点</strong>拼成 2<var>n</var>×9 矩阵方程 <var>Ah</var>=0。通过 <strong>DLT</strong> 在 ‖<var>h</var>‖<sub>2</sub>=1 下对 <var>A</var>=<var>U</var>Σ<var>V</var><sup>T</sup> 做 SVD，取末列右奇异向量 <var>v</var><sub>9</sub> 即得 <var>H</var>（工程上先做坐标归一化以改善条件数）。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 4.1（三维世界点到像素坐标投影手算与 NumPy 核对）</strong>：已知相机内参 <var>f<sub>x</sub></var> = <var>f<sub>y</sub></var> = 800, (<var>c<sub>x</sub>, c<sub>y</sub></var>) = (320, 240), <var>γ</var> = 0；外参旋转 <var>R</var> = [[0.6, 0, 0.8], [0, 1, 0], [−0.8, 0, 0.6]]（绕 <var>Y</var> 轴旋转，满足 <var>R</var><sup>T</sup><var>R</var> = <var>I</var>），平移 <var>t</var> = [−2.0, −1.0, 4.0]<sup>T</sup>。求世界点 <var>P<sub>w</sub></var> = [1.0, 2.0, 3.0]<sup>T</sup> 的投影像素坐标 (<var>u</var>, <var>v</var>)。</p>
+      <p><strong>解</strong>：</p>
+      <ol>
+        <li><strong>外参变换到相机坐标系</strong>：
+          <var>X<sub>c</sub></var> = 0.6×1.0 + 0 + 0.8×3.0 − 2.0 = 0.6 + 2.4 − 2.0 = <strong>1.0</strong>；
+          <var>Y<sub>c</sub></var> = 1.0×2.0 − 1.0 = <strong>1.0</strong>；
+          <var>Z<sub>c</sub></var> = −0.8×1.0 + 0 + 0.6×3.0 + 4.0 = −0.8 + 1.8 + 4.0 = <strong>5.0</strong>。
+        </li>
+        <li><strong>内参矩阵与透视除法</strong>：<var>K P<sub>c</sub></var> = [800×1.0 + 320×5.0, 800×1.0 + 240×5.0, 5.0]<sup>T</sup> = [2400, 2000, 5.0]<sup>T</sup>。除以第三分量 <var>Z<sub>c</sub></var> = 5.0，得 <var>u</var> = 2400/5.0 = <strong>480.0</strong>，<var>v</var> = 2000/5.0 = <strong>400.0</strong>（位于 640×480 图像内）。</li>
+      </ol>
+    </div>
+
+    <pre><code class="language-python">import numpy as np
+
+K = np.array([[800.0, 0.0, 320.0],
+              [  0.0, 800.0, 240.0],
+              [  0.0,   0.0,   1.0]])
+R = np.array([[ 0.6, 0.0, 0.8],
+              [ 0.0, 1.0, 0.0],
+              [-0.8, 0.0, 0.6]])
+t = np.array([[-2.0], [-1.0], [4.0]])
+P_w = np.array([[1.0], [2.0], [3.0], [1.0]])
+
+P_c = np.hstack([R, t]) @ P_w      # [1.0, 1.0, 5.0]^T
+p_tilde = K @ P_c                  # [2400.0, 2000.0, 5.0]^T
+u, v = (p_tilde[:2, 0] / p_tilde[2, 0])
+print(f"pixel = ({u}, {v})")        # pixel = (480.0, 400.0)</code></pre>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：不能用 2D 单应性 <var>H</var> 去对齐包含近景与远景的三维街景（除非相机纯旋转、无平移基线）。只要相机发生了平移，不同深度的物体就会产生视差，同一张 <var>H</var> 无法同时对齐前景汽车与远景大楼——这正是“重影”的几何根源。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 5 章 ==================== -->
+  <section id="s5">
+    <h2>卷积视觉架构演进与算力核算</h2>
+
+    <p><strong>直觉动机</strong>：CNN 将滤波器权重交给端到端学习。工程部署前必须精确核算每层输出尺寸、参数量、乘加计算量（MACs/FLOPs）及感受野范围。</p>
+
+    <div class="box def">
+      <p><strong>卷积层核算公式</strong>：输入 <var>H</var><sub>in</sub>×<var>W</var><sub>in</sub>×<var>C</var><sub>in</sub>，核 <var>k</var>×<var>k</var>、输出通道 <var>C</var><sub>out</sub>、步幅 <var>s</var>、填充 <var>p</var>、空洞率 <var>d</var>、分组 <var>g</var>：</p>
+      <ol>
+        <li><strong>输出尺寸</strong>：<var>H</var><sub>out</sub> = ⌊(<var>H</var><sub>in</sub> + 2<var>p</var> − <var>d</var>(<var>k</var>−1) − 1) / <var>s</var>⌋ + 1。</li>
+        <li><strong>参数量（无偏置）</strong>：Params = (<var>C</var><sub>in</sub>/<var>g</var>) · <var>C</var><sub>out</sub> · <var>k</var><sup>2</sup>（含偏置再加 <var>C</var><sub>out</sub>）。</li>
+        <li><strong>计算量</strong>：MACs = <var>H</var><sub>out</sub>·<var>W</var><sub>out</sub>·<var>C</var><sub>out</sub>·(<var>C</var><sub>in</sub>/<var>g</var>)·<var>k</var><sup>2</sup>，<strong>FLOPs ≈ 2 × MACs</strong>。</li>
+        <li><strong>感受野递推</strong>（<var>RF</var><sub>0</sub>=1, <var>J</var><sub>0</sub>=1）：<var>RF<sub>l</sub></var> = <var>RF</var><sub><var>l</var>−1</sub> + (<var>k<sub>l</sub></var>−1)·<var>d<sub>l</sub></var>·<var>J</var><sub><var>l</var>−1</sub>，<var>J<sub>l</sub></var> = <var>J</var><sub><var>l</var>−1</sub>·<var>s<sub>l</sub></var>。</li>
+      </ol>
+    </div>
+
+    <h3>从 AlexNet 到 MobileNet 的设计演进</h3>
+    <table>
+      <thead><tr><th>代表架构</th><th>核心设计突破</th><th>直觉与算力收益</th></tr></thead>
+      <tbody>
+        <tr><td><strong>AlexNet / VGG</strong></td><td>用堆叠小卷积（如两层 3×3 替代一层 5×5，三层 3×3 替代一层 7×7）</td><td>感受野同为 5 或 7，但参数由 25/49 降为 18/27，且非线性 ReLU 次数翻倍</td></tr>
+        <tr><td><strong>ResNet</strong></td><td>残差跳跃连接 <var>y</var> = <var>F</var>(<var>x</var>) + <var>x</var> 与 1×1→3×3→1×1 瓶颈块</td><td>提供恒等梯度高速通道缓解深层退化；1×1 先降维再空间卷积大幅省算力</td></tr>
+        <tr><td><strong>MobileNet（深度可分离卷积）</strong></td><td>拆为逐通道 3×3 深度卷积（<var>g</var>=<var>C</var><sub>in</sub>）+ 1×1 逐点卷积</td><td>将空间相关性与跨通道混合解耦，参数与 MACs 压缩比约为 1/<var>C</var><sub>out</sub> + 1/<var>k</var><sup>2</sup></td></tr>
+      </tbody>
+    </table>
+
+    <div class="box ex">
+      <p><strong>例 5.1（三层卷积块指标手算与深度可分离对比）</strong>：输入特征图 112×112×64，依次经过无偏置卷积层：L1（3×3, <var>s</var>=1, <var>p</var>=1, <var>C</var><sub>out</sub>=64）→ L2（3×3, <var>s</var>=2, <var>p</var>=1, <var>C</var><sub>out</sub>=128）→ L3（3×3, <var>s</var>=1, <var>p</var>=1, <var>C</var><sub>out</sub>=128）。核算各层输出尺寸、Params、MACs 与最终感受野，并计算若将 L3 替换为深度可分离卷积可节省多少算力。</p>
+      <p><strong>解</strong>：</p>
+      <ul>
+        <li><strong>L1</strong>：尺寸 = ⌊(112+2−3)/1⌋+1 = <strong>112×112×64</strong>；Params = 64×64×9 = <strong>36,864</strong>；MACs = 112<sup>2</sup>×36,864 = <strong>462,422,016</strong>；<var>RF</var><sub>1</sub> = 1 + 2×1 = <strong>3</strong>，<var>J</var><sub>1</sub> = 1。</li>
+        <li><strong>L2</strong>：尺寸 = ⌊(112+2−3)/2⌋+1 = <strong>56×56×128</strong>；Params = 64×128×9 = <strong>73,728</strong>；MACs = 56<sup>2</sup>×73,728 = <strong>231,211,008</strong>；<var>RF</var><sub>2</sub> = 3 + 2×1 = <strong>5</strong>，<var>J</var><sub>2</sub> = 2。</li>
+        <li><strong>L3（标准 3×3）</strong>：尺寸 = <strong>56×56×128</strong>；Params = 128×128×9 = <strong>147,456</strong>；MACs = 56<sup>2</sup>×147,456 = <strong>462,422,016</strong>；<var>RF</var><sub>3</sub> = 5 + (3−1)×2 = <strong>9</strong>（FLOPs ≈ 9.25×10<sup>8</sup>）。</li>
+        <li><strong>L3 改为深度可分离卷积</strong>：深度卷积累参数 128×9 = 1,152，1×1 逐点卷积累参数 128×128 = 16,384，合计 Params = <strong>17,536</strong>，MACs = 56<sup>2</sup>×17,536 = <strong>54,992,896</strong>。比例为 17,536/147,456 = 1/128 + 1/9 ≈ <strong>11.89%</strong>，节省超过 88% 算力！</li>
+      </ul>
+    </div>
+
+    <pre><code class="language-python">layers = [(3, 1, 1, 64, 64), (3, 2, 1, 64, 128), (3, 1, 1, 128, 128)]
+h, w, rf, j = 112, 112, 1, 1
+for idx, (k, s, p, cin, cout) in enumerate(layers, 1):
+    h = (h + 2 * p - k) // s + 1
+    w = (w + 2 * p - k) // s + 1
+    params = cin * cout * k * k
+    macs = h * w * params
+    rf = rf + (k - 1) * j
+    j *= s
+    print(f"L{idx}: {h}x{w}x{cout}, params={params:,}, MACs={macs:,}, RF={rf}")</code></pre>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：把 <strong>MACs 与 FLOPs 混为一谈</strong>（不同论文有时把 1 次乘加算 1 FLOP，有时算 2 FLOPs，阅读表格务必核对基准）；此外，<strong>FLOPs 低不等于实际推理延迟低</strong>——深度可分离卷积虽然 MACs 极低，但大量 1×1 与逐通道操作受限于内存带宽（算术强度低），在 GPU 上未必按 FLOPs 比例提速。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 6 章 ==================== -->
+  <section id="s6">
+    <h2>目标检测核心机制：IoU、NMS 与 mAP</h2>
+
+    <p><strong>直觉动机</strong>：目标检测需同时输出类别与矩形框。密集预测会在同一目标周围产生大量重叠候选框，因而需要 IoU 度量框重合度、NMS 贪心去重、以及跨置信度阈值的 mAP 综合评估。</p>
+
+    <div class="box def">
+      <p><strong>交并比（IoU）与非极大值抑制（NMS）</strong>：用 [<var>x</var><sub>1</sub>,<var>y</var><sub>1</sub>,<var>x</var><sub>2</sub>,<var>y</var><sub>2</sub>] 表示矩形框，两框交集边为 <var>x</var><sub>L</sub>=max(<var>x</var><sub>1</sub><sup><var>A</var></sup>,<var>x</var><sub>1</sub><sup><var>B</var></sup>), <var>y</var><sub>T</sub>=max(<var>y</var><sub>1</sub><sup><var>A</var></sup>,<var>y</var><sub>1</sub><sup><var>B</var></sup>), <var>x</var><sub>R</sub>=min(<var>x</var><sub>2</sub><sup><var>A</var></sup>,<var>x</var><sub>2</sub><sup><var>B</var></sup>), <var>y</var><sub>B</sub>=min(<var>y</var><sub>2</sub><sup><var>A</var></sup>,<var>y</var><sub>2</sub><sup><var>B</var></sup>)：</p>
+      <div class="math">Area(<var>A</var>∩<var>B</var>) = max(0,<var>x</var><sub>R</sub>−<var>x</var><sub>L</sub>)·max(0,<var>y</var><sub>B</sub>−<var>y</var><sub>T</sub>) , &nbsp;&nbsp; IoU(<var>A</var>,<var>B</var>) = <span class="frac"><span>Area(<var>A</var>∩<var>B</var>)</span><span>Area(<var>A</var>)+Area(<var>B</var>)−Area(<var>A</var>∩<var>B</var>)</span></span></div>
+      <p><strong>贪心 NMS（逐类执行）</strong>：按置信度降序；取当前最高分框 <var>M</var> 保留，剔除剩余框中 IoU(<var>M</var>,<var>b</var>) &gt; <var>τ</var><sub>nms</sub> 者，重复至空。</p>
+    </div>
+
+    <h3>PR 曲线与 AP 积分</h3>
+    <p>固定匹配阈值（如 VOC 取 0.50，COCO 取 0.50:0.05:0.95 平均），将预测框按分降序：与未匹配真值 IoU ≥ 阈值记为 TP（且该真值不再匹配），否则为 FP。设类真值总数为 <var>G</var>，前 <var>k</var> 个预测的精确率与召回率为 <var>P</var>(<var>k</var>)=∑TP<sub>≤<var>k</var></sub>/<var>k</var>、<var>R</var>(<var>k</var>)=∑TP<sub>≤<var>k</var></sub>/<var>G</var>。先取单调包络 <var>P</var><sub>interp</sub>(<var>r</var>)=max<sub><var>r</var>′≥<var>r</var></sub><var>P</var>(<var>r</var>′) 再对 <var>r</var> ∈ [0,1] 积分得该类 <strong>AP</strong>，各类平均即 <strong>mAP</strong>。</p>
+
+    <div class="box ex">
+      <p><strong>例 6.1（4 框 NMS 逐步手算 + PR 曲线 AP 小算例）</strong>：</p>
+      <p><strong>(1) 4 框 NMS（<var>τ</var><sub>nms</sub> = 0.5）</strong>：同类别 4 个框按分数降序为 A=[10,10,50,50] (0.95)、B=[15,15,55,55] (0.88)、C=[38,10,78,50] (0.75)、D=[40,12,80,52] (0.60)，每框面积均为 40×40 = 1600。</p>
+      <ul>
+        <li><strong>第 1 轮</strong>：选出最高分 <strong>A</strong>。计算其余框与 A 的 IoU：
+          IoU(A, B)：交集 [15,15,50,50] 面积 35×35 = 1225，并集 3200−1225 = 1975，IoU = 1225/1975 ≈ <strong>0.6203 &gt; 0.5</strong> ⇒ <strong>B 被抑制</strong>；
+          IoU(A, C)：交集 [38,10,50,50] 面积 12×40 = 480，IoU = 480/(3200−480) = 480/2720 ≈ <strong>0.1765 ≤ 0.5</strong> ⇒ C 保留；
+          IoU(A, D)：交集 [40,12,50,50] 面积 10×38 = 380，IoU = 380/2820 ≈ <strong>0.1348 ≤ 0.5</strong> ⇒ D 暂留。
+        </li>
+        <li><strong>第 2 轮</strong>：剩余 {C, D} 中选最高分 <strong>C</strong>。计算 IoU(C, D)：交集 [40,12,78,50] 面积 38×38 = 1444，并集 3200−1444 = 1756，IoU = 1444/1756 ≈ <strong>0.8223 &gt; 0.5</strong> ⇒ <strong>D 被 C 抑制</strong>。</li>
+        <li><strong>最终保留</strong>：<strong>[A, C]</strong>（共 2 个目标）。</li>
+      </ul>
+      <p><strong>(2) AP 积分算例</strong>：设某类真值总数 <var>G</var> = 3，5 个按分降序预测依次为 [TP, FP, TP, FP, TP]。则各位置 (<var>R</var>, <var>P</var>) 依次为 (1/3, 1.00), (1/3, 0.50), (2/3, 2/3), (2/3, 0.50), (1.00, 0.60)。右侧包络平滑后，在 <var>r</var> ∈ [0, 1/3] 上 <var>P</var><sub>interp</sub> = 1.00；在 (1/3, 2/3] 上 <var>P</var><sub>interp</sub> = 2/3；在 (2/3, 1] 上 <var>P</var><sub>interp</sub> = 0.60。因此全点积分 <strong>AP</strong> = (1/3)×1 + (1/3)×(2/3) + (1/3)×0.6 = 1/3 + 2/9 + 1/5 = 34/45 ≈ <strong>0.7556</strong>。</p>
+    </div>
+
+    <pre><code class="language-python">import numpy as np
+
+def nms(boxes, scores, iou_thresh=0.5):
+    order = np.argsort(-scores)
+    keep = []
+    while order.size &gt; 0:
+        i = order[0]
+        keep.append(int(i))
+        if order.size == 1:
+            break
+        rest = order[1:]
+        xx1 = np.maximum(boxes[i, 0], boxes[rest, 0])
+        yy1 = np.maximum(boxes[i, 1], boxes[rest, 1])
+        xx2 = np.minimum(boxes[i, 2], boxes[rest, 2])
+        yy2 = np.minimum(boxes[i, 3], boxes[rest, 3])
+        inter = np.maximum(0.0, xx2 - xx1) * np.maximum(0.0, yy2 - yy1)
+        area_i = (boxes[i, 2] - boxes[i, 0]) * (boxes[i, 3] - boxes[i, 1])
+        area_r = (boxes[rest, 2] - boxes[rest, 0]) * (boxes[rest, 3] - boxes[rest, 1])
+        ious = inter / (area_i + area_r - inter)
+        order = rest[ious &lt;= iou_thresh]
+    return keep
+
+boxes = np.array([[10,10,50,50], [15,15,55,55], [38,10,78,50], [40,12,80,52]], dtype=float)
+scores = np.array([0.95, 0.88, 0.75, 0.60])
+print(nms(boxes, scores, 0.5))  # 输出: [0, 2]</code></pre>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：NMS 仅适合常规非拥挤场景；当两个真实行人高度重叠（IoU &gt; <var>τ</var><sub>nms</sub>）时，硬阈值 NMS 会直接抹杀其中一人的框，导致召回上限被压死（此时需改用 Soft-NMS 衰减分数，或采用 DETR 类基于二分图匹配的端到端无 NMS 检测器）。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 7 章 ==================== -->
+  <section id="s7">
+    <h2>语义分割与实例分割</h2>
+
+    <p><strong>直觉动机</strong>：分割将分类细化到像素级：语义分割只分“类”，实例分割则需把同类不同个体拆成独立掩码。</p>
+
+    <div class="box def">
+      <p><strong>三类分割任务</strong>：<strong>语义分割</strong>为每像素赋类标签（同类个体合并，如 FCN/U-Net/DeepLab）；<strong>实例分割</strong>仅对可数物体输出个体级掩码（如 Mask R-CNN）；<strong>全景分割</strong>统一两类，为每像素输出 (类别, 实例 ID)。</p>
+    </div>
+
+    <h3>像素交叉熵、mIoU 与 Dice 系数推导</h3>
+    <p>对 <var>N</var>=<var>H</var>×<var>W</var> 像素、标签 <var>y<sub>i,c</sub></var> 与预测概率 <var>p<sub>i,c</sub></var>，逐像素交叉熵与类别重合度指标为：</p>
+    <div class="math"><var>L</var><sub>CE</sub> = −<span class="frac"><span>1</span><span><var>N</var></span></span> ∑<sub><var>i</var>=1</sub><sup><var>N</var></sup> ∑<sub><var>c</var>=0</sub><sup><var>C</var>−1</sup> <var>y<sub>i,c</sub></var> ln <var>p<sub>i,c</sub></var> , &nbsp;&nbsp; IoU<sub><var>c</var></sub> = <span class="frac"><span>TP<sub><var>c</var></sub></span><span>TP<sub><var>c</var></sub>+FP<sub><var>c</var></sub>+FN<sub><var>c</var></sub></span></span> , &nbsp;&nbsp; Dice<sub><var>c</var></sub> = <span class="frac"><span>2TP<sub><var>c</var></sub></span><span>2TP<sub><var>c</var></sub>+FP<sub><var>c</var></sub>+FN<sub><var>c</var></sub></span></span> = <span class="frac"><span>2IoU<sub><var>c</var></sub></span><span>1+IoU<sub><var>c</var></sub></span></span></div>
+    <p>将 Dice<sub><var>c</var></sub> 分子分母同除以 (TP<sub><var>c</var></sub>+FP<sub><var>c</var></sub>+FN<sub><var>c</var></sub>) 即得恒等式 Dice = 2·IoU/(1+IoU)。在极度不平衡医疗小目标上，软 Dice 损失 1 − (2∑<var>p<sub>i</sub>y<sub>i</sub></var>+<var>ε</var>)/(∑<var>p<sub>i</sub></var>+∑<var>y<sub>i</sub></var>+<var>ε</var>) 比交叉熵更能避免背景淹没梯度。</p>
+
+    <div class="box ex">
+      <p><strong>例 7.1（类别极度不平衡下的 Pixel Accuracy vs mIoU vs Dice）</strong>：设一张 10×10 = 100 像素的眼底血管分割图，共有 95 个背景像素（类 0）和 5 个前景血管像素（类 1）。比较以下两个模型：</p>
+      <ul>
+        <li><strong>偷懒模型 A（全预测为背景）</strong>：Pixel Accuracy = 95/100 = <strong>95.0%</strong>！但 IoU<sub>0</sub> = 95/100 = 0.95，IoU<sub>1</sub> = 0/5 = <strong>0</strong>，于是 <strong>mIoU = 0.475</strong>，<strong>Dice<sub>1</sub> = 0</strong>——立刻暴露模型完全失效。</li>
+        <li><strong>有效模型 B（前景 TP<sub>1</sub>=4, FP<sub>1</sub>=1, FN<sub>1</sub>=1, TN<sub>1</sub>=94）</strong>：
+          Pixel Accuracy = 98/100 = <strong>98.0%</strong>；
+          IoU<sub>0</sub> = 94 / (94+1+1) = 94/96 ≈ <strong>0.9792</strong>；
+          IoU<sub>1</sub> = 4 / (4+1+1) = 4/6 ≈ <strong>0.6667</strong>；
+          mIoU = (0.9792 + 0.6667)/2 ≈ <strong>0.8229</strong>；
+          Dice<sub>1</sub> = 2×4 / (2×4+1+1) = 8/10 = <strong>0.8000</strong>（核对恒等式：2×(2/3)/(1+2/3) = 4/5 = 0.80）。
+        </li>
+      </ul>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：切忌把每张图像单独算出的 IoU 直接求平均来代替全数据集 mIoU——尤其是某张图里压根不含该小类别时（TP=FP=FN=0，分母为 0）。工业标准做法是<strong>先在整个验证集上累加每个类别的混淆矩阵</strong>（总 TP<sub><var>c</var></sub>, FP<sub><var>c</var></sub>, FN<sub><var>c</var></sub>），最后统一做一次除法。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 8 章 ==================== -->
+  <section id="s8">
+    <h2>Vision Transformer（ViT）</h2>
+
+    <p><strong>直觉动机</strong>：将图像切分为固定大小图块序列送入标准 Transformer 编码器，自注意力在第一层就能直接关联全图任意两个区域。</p>
+
+    <div class="box def">
+      <p><strong>ViT 序列化与编码</strong>：输入 <var>H</var>×<var>W</var>×<var>C</var> 图像，块大小 <var>P</var>（整除 <var>H, W</var>），切分后加头部 <code>[CLS]</code> 词元的序列总长为：</p>
+      <div class="math"><var>L</var> = <span class="frac"><span><var>H</var></span><span><var>P</var></span></span> × <span class="frac"><span><var>W</var></span><span><var>P</var></span></span> + 1</div>
+      <p>每块经投影矩阵 <var>E</var> ∈ ℝ<sup>(<var>P</var><sup>2</sup><var>C</var>)×<var>D</var></sup> 映至维数 <var>D</var>，加可学习位置编码 <var>E</var><sub>pos</sub> ∈ ℝ<sup><var>L</var>×<var>D</var></sup>，经 <var>L</var><sub>enc</sub> 层（LN+MHSA+残差，LN+4<var>D</var> 扩展 MLP+残差）后由 <code>[CLS]</code> 分类。</p>
+    </div>
+
+    <h3>自注意力 vs 卷积：归纳偏置与复杂度对比</h3>
+    <table>
+      <thead><tr><th>对比维度</th><th>卷积神经网络（CNN）</th><th>Vision Transformer（ViT）</th></tr></thead>
+      <tbody>
+        <tr><td><strong>归纳偏置（Inductive Bias）</strong></td><td>强偏置：内置<strong>局部性</strong>（邻域强相关）与<strong>平移等变性</strong>（权重共享）</td><td>弱偏置：除首层分块外无空间局部先验，空间关系完全靠位置编码从数据学得</td></tr>
+        <tr><td><strong>感受野扩展速度</strong></td><td>局部起步，随层数线性/分层扩张</td><td>第 1 层起即具备<strong>全局感受野</strong>，任意两块一步交互</td></tr>
+        <tr><td><strong>空间复杂度瓶颈</strong></td><td>MACs 随像素数 <var>H·W</var> <strong>线性</strong>增长 <var>O</var>(<var>N</var>)</td><td>自注意力矩阵 <var>QK</var><sup>T</sup> 随块数 <var>L</var> <strong>平方</strong>增长 <var>O</var>(<var>L</var><sup>2</sup><var>D</var>)</td></tr>
+        <tr><td><strong>数据量依赖</strong></td><td>中小数据集表现稳健，不易过拟合</td><td>纯监督下小数据集容易欠拟合；依赖强数据增强、预训练（如 CLIP/MAE）或蒸馏</td></tr>
+      </tbody>
+    </table>
+
+    <div class="box ex">
+      <p><strong>例 8.1（ViT-Base/16 序列长度与全模型参数量手算）</strong>：ViT-Base/16 配置为 <var>H</var> = <var>W</var> = 224, <var>C</var> = 3, <var>P</var> = 16, <var>D</var> = 768，头数 <var>h</var> = 12（每头维度 64），编码器层数 <var>L</var><sub>enc</sub> = 12，MLP 隐藏维 4<var>D</var> = 3072，分类类别 1000（全部线性层含偏置）。精确核算各部分参数量。</p>
+      <p><strong>解</strong>：</p>
+      <ol>
+        <li><strong>序列长度</strong>：<var>N</var> = (224/16) × (224/16) = 14 × 14 = <strong>196</strong> 块，加上 <code>[CLS]</code> 得 <var>L</var> = <strong>197</strong>。</li>
+        <li><strong>Embedding 层</strong>：
+          Patch 投影（输入维 16×16×3 = 768）：768×768 + 768 = <strong>590,592</strong>；
+          <code>[CLS]</code> 向量：<strong>768</strong>；
+          位置编码 <var>E</var><sub>pos</sub>：197×768 = <strong>151,296</strong>。
+        </li>
+        <li><strong>单个 Encoder 块参数</strong>：
+          <ul>
+            <li><strong>MHSA</strong>：<var>W<sub>Q</sub>, W<sub>K</sub>, W<sub>V</sub>, W<sub>O</sub></var> 共 4 个 <var>D</var>×<var>D</var> 矩阵与偏置 = 4×768<sup>2</sup> + 4×768 = 2,359,296 + 3,072 = <strong>2,362,368</strong>；</li>
+            <li><strong>MLP（768→3072→768）</strong>：(768×3072 + 3072) + (3072×768 + 768) = 8×768<sup>2</sup> + 5×768 = 4,718,592 + 3,840 = <strong>4,722,432</strong>；</li>
+            <li><strong>2 个 LayerNorm</strong>（各自带缩放与平移）：2 × (2×768) = <strong>3,072</strong>。</li>
+            <li>单层合计 = <strong>7,087,872</strong>（约 7.09M）；12 层合计 = 12 × 7,087,872 = <strong>85,054,464</strong>。</li>
+          </ul>
+        </li>
+        <li><strong>总参数量</strong>：590,592 + 768 + 151,296 + 85,054,464 + 1,536（末层 LN）+ 769,000（768→1000 分类头）= <strong>86,567,656</strong>（约 <strong>86.57M</strong>）。</li>
+      </ol>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：当测试图像分辨率改变（如微调时从 224×224 升到 384×384）时，MHSA 与 MLP 的权重维数 <var>D</var> <strong>完全不受影响</strong>，唯一尺寸不匹配的是 1D 位置编码 <var>E</var><sub>pos</sub>（长度由 197 变为 577）。正确做法是将位置编码除 <code>[CLS]</code> 外的 14×14 部分做二维双三次插值扩展为 24×24，而非随机重初始化丢弃预训练位置先验。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 9 章 ==================== -->
+  <section id="s9">
+    <h2>视觉系统评估与常见陷阱</h2>
+
+    <p><strong>直觉动机</strong>：99% 的离线测试准确率往往掩盖了模型依赖伪信号的事实——深度视觉模型极易走捷径，一旦切分错误或遭遇域偏移便会失效。</p>
+
+    <div class="box def">
+      <p><strong>视觉模型三大系统性陷阱</strong>：</p>
+      <ul>
+        <li><strong>背景捷径学习（Shortcut Learning）</strong>：模型不识别目标本体，而是死记背景纹理（草地=牛、雪地=狼）或医学影像上的医院字符水印。</li>
+        <li><strong>跨帧 / 同源数据泄漏（Same-Source Leakage）</strong>：在视频连续帧或同患者多层 CT 切片上按<strong>帧/图级别</strong>随机切分训练测试集，使高度相似的相邻帧分属两侧，验证变成记忆力考试。</li>
+        <li><strong>分布外鲁棒性退化（OOD Shift）</strong>：光照、雨雾、运动模糊（如 ImageNet-C）或跨中心设备域偏移下，模型准确率骤降且伴随高置信度误判。</li>
+      </ul>
+    </div>
+
+    <h3>评估防线</h3>
+    <p>可靠评估需落实三项操作：(1) <strong>按源分组切分</strong>——以患者 ID、视频 ID 或拍摄场景为最小切分单元；(2) <strong>反事实与显着性检验</strong>——遮挡前景或替换背景测试跌落幅度，并用 Grad-CAM 核查关注区；(3) <strong>外部集与腐败测试</strong>——保留独立采集中心测试集，监测校准误差（ECE）。</p>
+
+    <div class="box ex">
+      <p><strong>例 9.1（跨帧/同源数据泄漏的组合数学定量剖析）</strong>：某医学影像数据集共有 100 名患者（50 名阳性、50 名阴性），每位患者采集 10 张连续切片，共计 1,000 张图像。假设每名患者的切片都带有独一无二的扫描仪伪影，而图像本身毫无真实病灶信号（即模型对未见患者的真实泛化准确率只能是随机猜测 <strong>50%</strong>）。若工程师错误地按“切片级”随机抽取 800 张做训练、200 张做测试，纯靠死记硬背患者伪影的模型会在测试集上拿到多高的分数？</p>
+      <p><strong>解</strong>：任取测试集中的 1 张切片，其所属患者还有 <strong>9 张同源切片</strong>。只有当这 9 张同源切片全部恰好也落入剩下的 199 个测试集槽位中时，训练集才完全没见过这位患者。该“未泄漏”事件概率为超几何分布尾项：</p>
+      <div class="math"><var>P</var>(未泄漏) = <span class="frac"><span>C(199, 9)</span><span>C(999, 9)</span></span> ≈ (0.2)<sup>9</sup> ≈ <strong>4.3 × 10<sup>−7</sup></strong></div>
+      <p>换言之，测试集中高达 <strong>99.999957%</strong> 的样本都能在训练集中找到同一患者的兄弟切片！于是这个对疾病一无所知的记忆模型，在错误测试集上会刷出接近 <strong>100%</strong> 的虚假准确率，而一旦上线面对新患者立刻跌回 <strong>50%</strong>。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：<strong>“先做离线数据增强（旋转、裁剪、加噪）再划分训练/验证集”</strong>是极高发的数据泄漏错误——同一张原图的两个裁剪版本会分别进入训练集与验证集。正确顺序永远是：先按源实体严格切分原始数据集，再仅对训练集施加在线数据增强。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 习题与解答 ==================== -->
+  <section id="exercises">
+    <h2>习题与解答</h2>
+    <div class="exercises"><ol>
+      <li><strong>[基础 · 色彩空间转换]</strong> 已知像素 (<var>R</var>, <var>G</var>, <var>B</var>) = (51, 153, 204)，手算其 BT.601 灰度值 <var>Y</var>（保留三位小数与 <code>uint8</code> 取整结果）以及 HSV 坐标 (<var>H</var>, <var>S</var>, <var>V</var>)。
+        <details class="sol"><summary>查看解答</summary>
+          <p><strong>BT.601 灰度</strong>：<var>Y</var> = 0.299×51 + 0.587×153 + 0.114×204 = 15.249 + 89.811 + 23.256 = <strong>128.316</strong>（<code>uint8</code> 取整为 <strong>128</strong>）。</p>
+          <p><strong>HSV</strong>：归一化得 <var>r</var> = 0.20, <var>g</var> = 0.60, <var>b</var> = 0.80。故 <var>C</var><sub>max</sub> = <var>b</var> = 0.80，<var>C</var><sub>min</sub> = 0.20，Δ = 0.60。从而 <var>V</var> = <strong>0.80</strong>，<var>S</var> = 0.60/0.80 = <strong>0.75</strong>，<var>H</var> = 60° × ((0.20 − 0.60)/0.60 + 4) = 60° × (10/3) = <strong>200°</strong>（青蓝色）。</p>
+        </details>
+      </li>
+
+      <li><strong>[基础 · 填充与可分离加速]</strong> 对 4×4 全 1 图像外加 <var>p</var>=1 的零填充后，用 3×3 均值核 <var>K</var> = (1/9)·<strong>1</strong><sub>3×3</sub> 做互相关，输出矩阵四角、四边（非角）与内部的值各是多少？若把某 9×9 高斯核拆为 9×1 与 1×9 两个一维核，每像素乘加次数降为原来的几分之几？
+        <details class="sol"><summary>查看解答</summary>
+          <p>零填充后四角 3×3 窗口内仅有 4 个 1 与 5 个 0，故四角输出为 <strong>4/9</strong>；四条边（非角）窗口内有 6 个 1，输出为 <strong>6/9 = 2/3</strong>；内部 2×2 区域窗口全为 1，输出为 <strong>9/9 = 1</strong>。</p>
+          <p>9×9 二维核每像素需 81 次乘加，拆为 9×1 与 1×9 后每像素仅需 9+9 = 18 次，降为原来的 18/81 = <strong>2/9</strong>（约 22.2%，提速 4.5 倍）。</p>
+        </details>
+      </li>
+
+      <li><strong>[计算 · Harris 角点判别]</strong> 某局部窗口的结构张量为 <var>M</var> = [[20, 6], [6, 12]]，取灵敏度常数 <var>k</var> = 0.05。求 <var>M</var> 的两个特征值 <var>λ</var><sub>1</sub>, <var>λ</var><sub>2</sub> 与 Harris 响应 <var>R</var>，并判断该区域属于平坦区、边缘还是角点。
+        <details class="sol"><summary>查看解答</summary>
+          <p>trace(<var>M</var>) = 20 + 12 = 32，det(<var>M</var>) = 20×12 − 6<sup>2</sup> = 240 − 36 = <strong>204</strong>。解特征方程 <var>λ</var><sup>2</sup> − 32<var>λ</var> + 204 = 0 得 <var>λ</var> = 16 ± √(256−204) = 16 ± √52，即 <var>λ</var><sub>1</sub> ≈ <strong>23.21</strong>，<var>λ</var><sub>2</sub> ≈ <strong>8.79</strong>。</p>
+          <p>Harris 响应 <var>R</var> = 204 − 0.05 × 32<sup>2</sup> = 204 − 51.2 = <strong>+152.8 &gt; 0</strong>（且两特征值均较大且同量级），故判定为<strong>角点</strong>。</p>
+        </details>
+      </li>
+
+      <li><strong>[计算 · 针孔投影与视场角]</strong> 已知相机内参 <var>f<sub>x</sub></var> = <var>f<sub>y</sub></var> = 600，分辨率 640×480，主点 (<var>c<sub>x</sub>, c<sub>y</sub></var>) = (320, 240)，外参 [<var>R</var>|<var>t</var>] = [<var>I</var>|<strong>0</strong>]。(a) 求相机系三维点 <var>P<sub>c</sub></var> = (0.8, −0.6, 2.0)<sup>T</sup> 的像素坐标 (<var>u, v</var>)；(b) 估算水平视场角 HFOV = 2 arctan(<var>W</var> / (2<var>f<sub>x</sub></var>))。
+        <details class="sol"><summary>查看解答</summary>
+          <p>(a) <var>u</var> = 600 × (0.8 / 2.0) + 320 = 240 + 320 = <strong>560</strong>；<var>v</var> = 600 × (−0.6 / 2.0) + 240 = −180 + 240 = <strong>60</strong>。像素坐标为 <strong>(560, 60)</strong>。</p>
+          <p>(b) HFOV = 2 arctan(640 / 1200) = 2 arctan(8/15) ≈ 2 × 28.07° = <strong>56.14°</strong>。</p>
+        </details>
+      </li>
+
+      <li><strong>[计算 · 感受野与参数核算]</strong> 某小型主干网输入为 224×224×3，依次经过三层（无偏置）：L1（Conv 7×7, <var>s</var>=2, <var>p</var>=3, <var>C</var><sub>out</sub>=64）→ L2（MaxPool 3×3, <var>s</var>=2, <var>p</var>=1）→ L3（Conv 3×3, <var>s</var>=1, <var>p</var>=1, <var>C</var><sub>out</sub>=128）。求 L3 输出特征图尺寸、总参数量与 L3 神经元在原图上的理论感受野。
+        <details class="sol"><summary>查看解答</summary>
+          <p><strong>输出尺寸</strong>：L1 为 ⌊(224+6−7)/2⌋+1 = 112×112×64；L2 为 ⌊(112+2−3)/2⌋+1 = 56×56×64；L3 为 <strong>56×56×128</strong>。</p>
+          <p><strong>总参数量</strong>：L1 为 3×64×49 = 9,408；L2 池化层参数为 0；L3 为 64×128×9 = 73,728。总计 9,408 + 73,728 = <strong>83,136</strong>。</p>
+          <p><strong>感受野递推</strong>：初始 <var>RF</var><sub>0</sub>=1, <var>J</var><sub>0</sub>=1。L1：<var>RF</var><sub>1</sub> = 1 + 6×1 = 7, <var>J</var><sub>1</sub> = 2；L2：<var>RF</var><sub>2</sub> = 7 + 2×2 = 11, <var>J</var><sub>2</sub> = 4；L3：<var>RF</var><sub>3</sub> = 11 + 2×4 = <strong>19</strong>（即 19×19 原图区域）。</p>
+        </details>
+      </li>
+
+      <li><strong>[计算 · IoU 与 NMS]</strong> 同类别有 3 个预测框及置信度：<var>P</var><sub>1</sub> = [0, 0, 10, 10] (0.9)、<var>P</var><sub>2</sub> = [2, 2, 12, 12] (0.8)、<var>P</var><sub>3</sub> = [7, 0, 17, 10] (0.7)，取 NMS 阈值 <var>τ</var> = 0.4。写出完整过滤过程与保留框。
+        <details class="sol"><summary>查看解答</summary>
+          <p>各框面积均为 100。按分数降序先保留最高分 <strong><var>P</var><sub>1</sub></strong>。</p>
+          <p>计算 IoU(<var>P</var><sub>1</sub>, <var>P</var><sub>2</sub>)：交集 [2,2,10,10] 面积 8×8 = 64，并集 200−64 = 136，IoU = 64/136 = 8/17 ≈ <strong>0.4706 &gt; 0.4</strong> ⇒ <strong><var>P</var><sub>2</sub> 被抑制</strong>。</p>
+          <p>计算 IoU(<var>P</var><sub>1</sub>, <var>P</var><sub>3</sub>)：交集 [7,0,10,10] 面积 3×10 = 30，并集 200−30 = 170，IoU = 30/170 = 3/17 ≈ <strong>0.1765 ≤ 0.4</strong> ⇒ <var>P</var><sub>3</sub> 保留。</p>
+          <p>最终保留框为 <strong>[<var>P</var><sub>1</sub>, <var>P</var><sub>3</sub>]</strong>。</p>
+        </details>
+      </li>
+
+      <li><strong>[推导 · Dice 与 IoU 等价关系]</strong> (a) 证明同一二分类前景区域上恒有 Dice = 2·IoU / (1 + IoU)；(b) 若前景像素 TP=6, FP=2, FN=2，计算前景 IoU 与 Dice，并说明两者大小关系。
+        <details class="sol"><summary>查看解答</summary>
+          <p>(a) 由定义 IoU = TP/(TP+FP+FN)，则 TP+FP+FN = TP/IoU，故 FP+FN = TP·(1/IoU − 1)。代入 Dice = 2TP / (2TP + FP + FN) = 2TP / [TP + TP/IoU] = 2 / (1 + 1/IoU) = <strong>2·IoU / (1 + IoU)</strong>。</p>
+          <p>(b) IoU = 6/(6+2+2) = <strong>0.60</strong>；Dice = 12/(12+2+2) = 12/16 = <strong>0.75</strong>（核对 2×0.6/(1+0.6) = 1.2/1.6 = 0.75）。因 1 + IoU ≤ 2，在非退化情形 0 &lt; IoU &lt; 1 下恒有 Dice &gt; IoU。</p>
+        </details>
+      </li>
+
+      <li><strong>[计算 · ViT 分辨率与注意力膨胀]</strong> 将 ViT-Base/16 的输入分辨率从 224×224 提升到 384×384（保持 <var>P</var>=16, <var>D</var>=768）：(a) 序列长度 <var>L</var> 从多少变为多少？(b) 单头自注意力矩阵 <var>QK</var><sup>T</sup> 的元素个数变为原来的多少倍？(c) 哪些参数张量形状会改变，哪些完全不变？
+        <details class="sol"><summary>查看解答</summary>
+          <p>(a) 224×224 时 <var>L</var><sub>224</sub> = 14<sup>2</sup> + 1 = <strong>197</strong>；384×384 时 384/16 = 24，故 <var>L</var><sub>384</sub> = 24<sup>2</sup> + 1 = <strong>577</strong>。</p>
+          <p>(b) 注意力矩阵尺寸为 <var>L</var>×<var>L</var>，元素数膨胀倍数为 577<sup>2</sup> / 197<sup>2</sup> = 332,929 / 38,809 ≈ <strong>8.58 倍</strong>（分辨率仅增 1.71 倍，二次复杂度却近 9 倍！）。</p>
+          <p>(c) 只有位置编码 <var>E</var><sub>pos</sub> 形状从 197×768 变为 577×768（需做二维插值）；Patch 投影矩阵、<code>[CLS]</code>、所有 MHSA 与 MLP 权重、LayerNorm 及分类头的参数形状均<strong>完全不变</strong>。</p>
+        </details>
+      </li>
+
+      <li><strong>[综合 · 评估泄漏诊断]</strong> 某肺部 X 光数据集含 200 名患者每人 5 张切片（共 1,000 张），阳性占 50%。若工程师按图像随机 80/20 划分训练与测试集，且同一患者的 5 张切片带有相同的扫描仪边框伪影：求每张测试图像“同患者其余 4 张切片全部恰好都落入测试集（未泄漏进训练集）”的概率，并据此解释模型为何离线近 100%、外部集却只有 50%。
+        <details class="sol"><summary>查看解答</summary>
+          <p>任取测试集某一张切片，其余 999 张切片中有 800 张在训练集、199 张在测试集。该患者其余 4 张兄弟切片全部落入剩下 199 个测试槽位的概率为 C(199, 4) / C(999, 4) = (199×198×197×196) / (999×998×997×996) ≈ <strong>0.001537（约 0.15%）</strong>。这意味着测试集中 <strong>99.85%</strong> 的切片都能在训练集里找到同一位患者的其余切片！</p>
+          <p><strong>原因解释</strong>：模型只需记住“患者边框伪影 → 阳性/阴性”即可在内部测试集拿到近 100% 准确率；但外部医院没有这些患者的历史伪影，模型未学到任何真实肺部病灶表征，因此在新患者分布上退化为 50% 随机猜测。</p>
+        </details>
+      </li>
+    </ol></div>
+  </section>
+
+  <!-- ==================== 延伸阅读 ==================== -->
+  <section id="reading">
+    <h2>延伸阅读</h2>
+    <ul class="reading-list">
+      <li><a href="https://szeliski.org/Book/" target="_blank" rel="noopener">Richard Szeliski《Computer Vision: Algorithms and Applications》（第二版）</a> · 计算机视觉权威百科式教材，系统涵盖图像处理、特征匹配、相机标定与三维重建。</li>
+      <li><a href="https://cs231n.stanford.edu/" target="_blank" rel="noopener">Stanford CS231n: Deep Learning for Computer Vision</a> · 斯坦福经典视觉课程讲义，清晰梳理 CNN 架构、检测分割与 Transformer 视觉前沿。</li>
+      <li><a href="https://zh.d2l.ai/" target="_blank" rel="noopener">《动手学深度学习》计算机视觉章节</a> · 中文在线交互式教材，提供目标检测（锚框、IoU、NMS）、语义分割与经典 CNN 的完整 PyTorch 可运行代码。</li>
+    </ul>
+  </section>
+
+  <div class="summary-card"><h2>本讲要点</h2><ul>
+    <li>图像张量索引 <code>I[y, x, c]</code> 与几何坐标 (<var>x, y</var>) 顺序相反；BT.601 按人眼敏感度加权合成亮度，HSV 将色相与明暗解耦。</li>
+    <li>深度学习卷积层实为无翻转互相关；秩 1 可分离高斯核将计算复杂度从 <var>O</var>(<var>k</var><sup>2</sup>) 降为 <var>O</var>(2<var>k</var>)。</li>
+    <li>Canny 通过 NMS 削细边缘、滞后双阈值连通弱边缘；Harris 用结构张量 <var>M</var> 的 det − <var>k</var>·trace<sup>2</sup> 判别角点。</li>
+    <li>针孔成像将外参 [<var>R</var>|<var>t</var>] 与内参 <var>K</var> 分离；平面单应性 <var>H</var> 有 8 个自由度，至少需 4 组不共线点由 DLT 求解。</li>
+    <li>CNN 算力核算核心是输出尺寸、Params、MACs 与递推感受野；深度可分离卷积可削减约 88% 计算量，ViT 则以平方自注意力换取首层全局视野。</li>
+    <li>检测靠 IoU/NMS/mAP，分割靠像素交叉熵与 mIoU/Dice（极度不平衡时勿看 Pixel Accuracy）；评估务必按源实体分组防止同源数据泄漏与背景捷径。</li>
+  </ul></div>
+
+  <div class="pager"><a href="/notes/">← 全部讲义</a><a href="/core/#course-cv">在学习路线中查看这门课 →</a></div>
+</main>
+<footer>拾光 · 计算机科学学习资料</footer>
+</body>
+</html>

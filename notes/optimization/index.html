@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="zh-CN" data-sky="article">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>最优化方法 · 完整讲义 · 拾光</title>
+<meta name="description" content="最优化方法完整中文讲义：从凸集与凸函数、梯度下降与牛顿法、拉格朗日对偶与 KKT 条件，到近端梯度、随机梯度、动量与 Adam 训练动力学。">
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="stylesheet" href="/notes/notes.css">
+<link rel="stylesheet" href="/assets/celestial.css">
+</head>
+<body>
+<header><nav><a href="/">拾光</a><a href="/path/">登神之路</a><a href="/notes/">完整讲义</a><a href="/roadmap/">四年学习地图</a><a href="/core/sequence/">课程指南</a></nav></header>
+<main class="notes">
+  <p class="crumb">拾光讲义 · 核心数学与算法基础</p>
+  <h1>最优化方法：凸优化与训练动力学</h1>
+  <p class="lead">机器学习模型的训练过程，本质上是在约束集合内寻找损失函数的极小值。本讲义打通“问题建模—凸性分析—对偶与 KKT—现代训练算法”的完整链条，兼顾严格推导与工程动力学直觉。</p>
+  <p class="meta"><span><b>先修</b>　线性代数（特征值、半正定）、多元微积分</span><span><b>建议用时</b>　6–8 小时精读与手算</span><span><b>学完你能</b>　将 ML 模型写成标准形式、证明凸性与对偶结论、用 KKT 与一阶自适应方法求解训练问题</span></p>
+
+  <nav class="toc" aria-label="本讲义目录"><h2>目录</h2><ol>
+    <li><a href="#s1">从机器学习问题到标准优化形式</a></li>
+    <li><a href="#s2">凸集与凸函数</a></li>
+    <li><a href="#s3">梯度下降与收敛率</a></li>
+    <li><a href="#s4">牛顿法与拟牛顿思想</a></li>
+    <li><a href="#s5">拉格朗日对偶与强对偶</a></li>
+    <li><a href="#s6">KKT 条件与不等式约束求解</a></li>
+    <li><a href="#s7">近端梯度、L1 正则与软阈值</a></li>
+    <li><a href="#s8">随机梯度、动量法与 Adam</a></li>
+    <li><a href="#exercises">习题与解答</a></li>
+    <li><a href="#reading">延伸阅读</a></li>
+  </ol></nav>
+
+  <!-- ==================== 第 1 章 ==================== -->
+  <section id="s1">
+    <h2>从机器学习问题到标准优化形式</h2>
+
+    <p><strong>直觉</strong>：机器学习中的“拟合”“分类”“正则化”，进入求解器之前必须翻译为统一的数学语言：<strong>决策变量是谁、极小化哪个目标、满足哪些约束</strong>。写成标准形式后，我们就能脱离具体模型，直接复用凸分析、对偶与迭代算法。</p>
+
+    <div class="box def">
+      <p><strong>标准优化形式</strong>：给定决策变量 <var>x</var> ∈ ℝ<sup><var>d</var></sup>、目标函数 <var>f</var><sub>0</sub>(<var>x</var>)、不等式约束 <var>f<sub>i</sub></var>(<var>x</var>) ≤ 0 (<var>i</var>=1,…,<var>m</var>) 与等式约束 <var>h<sub>j</sub></var>(<var>x</var>) = 0 (<var>j</var>=1,…,<var>p</var>)：</p>
+      <div class="math">min<sub><var>x</var>∈ℝ<sup><var>d</var></sup></sub> <var>f</var><sub>0</sub>(<var>x</var>) &nbsp;&nbsp; s.t. &nbsp; <var>f<sub>i</sub></var>(<var>x</var>) ≤ 0 (<var>i</var>=1,…,<var>m</var>), &nbsp; <var>h<sub>j</sub></var>(<var>x</var>) = 0 (<var>j</var>=1,…,<var>p</var>)</div>
+      <p>若 <var>f</var><sub>0</sub>,…, <var>f<sub>m</sub></var> 均为凸函数且 <var>h<sub>j</sub></var>(<var>x</var>) = <var>a<sub>j</sub><sup>T</sup>x</var> − <var>b<sub>j</sub></var> 为仿射函数，则称该问题为<strong>凸优化问题</strong>。</p>
+    </div>
+
+    <h3>三大经典模型的标准写法</h3>
+    <ul>
+      <li><strong>最小二乘与岭回归</strong>：给定设计矩阵 <var>X</var> ∈ ℝ<sup><var>n</var>×<var>d</var></sup> 与标签 <var>y</var> ∈ ℝ<sup><var>n</var></sup>，岭回归在平方残差上加入 L2 惩罚（无约束凸二次规划）：
+        <div class="math">min<sub><var>w</var>∈ℝ<sup><var>d</var></sup></sub> <span class="frac"><span>1</span><span>2</span></span>‖<var>Xw</var> − <var>y</var>‖<sub>2</sub><sup>2</sup> + <span class="frac"><span><var>λ</var></span><span>2</span></span>‖<var>w</var>‖<sub>2</sub><sup>2</sup> &nbsp;&nbsp;（等价于范数球约束 ‖<var>w</var>‖<sub>2</sub><sup>2</sup> − <var>R</var><sup>2</sup> ≤ 0）</div>
+      </li>
+      <li><strong>逻辑回归</strong>：样本 {(<var>x<sub>i</sub></var>, <var>y<sub>i</sub></var>)}<sub><var>i</var>=1</sub><sup><var>n</var></sup>（<var>y<sub>i</sub></var> ∈ {−1, +1}），极大似然等价于极小化 Logistic 负对数似然：
+        <div class="math">min<sub><var>w</var>,<var>b</var></sub> <span class="frac"><span>1</span><span><var>n</var></span></span>∑<sub><var>i</var>=1</sub><sup><var>n</var></sup> ln(1 + exp(−<var>y<sub>i</sub></var>(<var>w</var><sup>T</sup><var>x<sub>i</sub></var> + <var>b</var>))) + <span class="frac"><span><var>λ</var></span><span>2</span></span>‖<var>w</var>‖<sub>2</sub><sup>2</sup></div>
+        其梯度与 Hessian 处处连续且半正定，是光滑凸优化，通常无闭式解，需迭代求解。
+      </li>
+      <li><strong>软间隔支持向量机（Soft-Margin SVM）</strong>：极大化几何间隔 2/‖<var>w</var>‖<sub>2</sub> 并引入非负松弛变量 <var>ξ<sub>i</sub></var> ≥ 0 容许越界，得标准凸二次规划（QP）：
+        <div class="math">min<sub><var>w</var>,<var>b</var>,<var>ξ</var></sub> <span class="frac"><span>1</span><span>2</span></span>‖<var>w</var>‖<sub>2</sub><sup>2</sup> + <var>C</var>∑<sub><var>i</var>=1</sub><sup><var>n</var></sup> <var>ξ<sub>i</sub></var> &nbsp;&nbsp; s.t. &nbsp; 1 − <var>ξ<sub>i</sub></var> − <var>y<sub>i</sub></var>(<var>w</var><sup>T</sup><var>x<sub>i</sub></var> + <var>b</var>) ≤ 0, &nbsp; −<var>ξ<sub>i</sub></var> ≤ 0</div>
+      </li>
+    </ul>
+
+    <div class="box thm">
+      <p><strong>证明思路（SVM 标准 QP 与无约束合页损失等价）</strong>：固定任意 (<var>w</var>, <var>b</var>)，两个约束合起来要求 <var>ξ<sub>i</sub></var> ≥ max(0, 1 − <var>y<sub>i</sub></var>(<var>w</var><sup>T</sup><var>x<sub>i</sub></var> + <var>b</var>))。因目标函数对 <var>ξ<sub>i</sub></var> 严格递增（<var>C</var> &gt; 0），极小值必在下界处取得。代回消去 <var>ξ<sub>i</sub></var>，即得无约束但拐点不可微的合页损失（Hinge Loss）：min<sub><var>w</var>,<var>b</var></sub> <span class="frac"><span>1</span><span>2</span></span>‖<var>w</var>‖<sub>2</sub><sup>2</sup> + <var>C</var>∑<sub><var>i</var>=1</sub><sup><var>n</var></sup> max(0, 1 − <var>y<sub>i</sub></var>(<var>w</var><sup>T</sup><var>x<sub>i</sub></var> + <var>b</var>))。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 1.1（岭回归闭式解与收缩效应）</strong>：设 <var>X</var> = [[1, 1], [−1, 1]]，<var>y</var> = [3, 1]<sup>T</sup>，求 OLS 解与 <var>λ</var> = 1 的岭回归解。</p>
+      <p><strong>解</strong>：由梯度为零得 (<var>X</var><sup>T</sup><var>X</var> + <var>λI</var>)<var>w</var> = <var>X</var><sup>T</sup><var>y</var>。算出 <var>X</var><sup>T</sup><var>X</var> = [[2, 0], [0, 2]]，<var>X</var><sup>T</sup><var>y</var> = [2, 4]<sup>T</sup>。当 <var>λ</var> = 0 时 <var>w</var><sub>OLS</sub> = [1, 2]<sup>T</sup>；当 <var>λ</var> = 1 时 3<var>w</var> = [2, 4]<sup>T</sup>，解得 <var>w</var><sub>ridge</sub> = [2/3, 4/3]<sup>T</sup>。L2 正则把矩阵特征值由 2 抬至 3，将权重整体收缩为 2/3。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：标准形式严格规定不等式写作 <strong><var>f<sub>i</sub></var>(<var>x</var>) ≤ 0</strong>，因此 <var>ξ<sub>i</sub></var> ≥ 0 必须翻转为 −<var>ξ<sub>i</sub></var> ≤ 0，否则后续 KKT 对偶乘子符号会全错。此外，SVM 的 QP 形式光滑有约束，合页损失形式无约束但不可微，二者适配的求解器完全不同。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 2 章 ==================== -->
+  <section id="s2">
+    <h2>凸集与凸函数</h2>
+
+    <p><strong>直觉</strong>：在一般非凸地形中，优化器很容易被半山腰的小凹坑困住；而<strong>凸函数如同一只平滑的大碗</strong>，不存在任何局部陷阱——只要走到坡度平缓的谷底，它就必然是全局最低点。</p>
+
+    <div class="box def">
+      <p><strong>凸集</strong>：集合 <var>C</var> ⊆ ℝ<sup><var>d</var></sup> 为凸集，若 ∀<var>x</var>,<var>y</var> ∈ <var>C</var> 与 <var>θ</var> ∈ [0,1]，均有 <var>θx</var> + (1−<var>θ</var>)<var>y</var> ∈ <var>C</var>。</p>
+      <p><strong>凸函数</strong>：定义在凸集 <var>C</var> 上的函数 <var>f</var> : <var>C</var> → ℝ 为凸函数，若 ∀<var>x</var>,<var>y</var> ∈ <var>C</var>, <var>θ</var> ∈ [0,1] 满足 <strong>Jensen 不等式</strong>（割线在曲线上方）：</p>
+      <div class="math"><var>f</var>(<var>θx</var> + (1−<var>θ</var>)<var>y</var>) ≤ <var>θf</var>(<var>x</var>) + (1−<var>θ</var>)<var>f</var>(<var>y</var>)</div>
+      <p>若 <var>x</var> ≠ <var>y</var>, <var>θ</var> ∈ (0,1) 时严格不等号成立，称 <var>f</var> 为<strong>严格凸函数</strong>；若 −<var>f</var> 为凸函数，则称 <var>f</var> 为<strong>凹函数</strong>。</p>
+    </div>
+
+    <h3>一阶、二阶判据与保凸运算</h3>
+    <ul>
+      <li><strong>一阶切线不等式</strong>（<var>f</var> 在开凸集上可微）：<var>f</var> 为凸函数 ⇔ ∀<var>x</var>,<var>y</var>，<var>f</var>(<var>y</var>) ≥ <var>f</var>(<var>x</var>) + ∇<var>f</var>(<var>x</var>)<sup>T</sup>(<var>y</var> − <var>x</var>)（切平面始终托住函数图像）。</li>
+      <li><strong>二阶 Hessian 判据</strong>（<var>f</var> 在开凸集上二阶可微）：<var>f</var> 为凸函数 ⇔ ∀<var>x</var>，海森矩阵半正定 <strong>∇<sup>2</sup><var>f</var>(<var>x</var>) ⪰ 0</strong>；若 ∇<sup>2</sup><var>f</var>(<var>x</var>) ≻ 0，则 <var>f</var> 严格凸（反之不必然，如 <var>x</var><sup>4</sup> 在 0 处二阶导数为 0）。</li>
+      <li><strong>常见保凸运算</strong>：（1）非负加权和 ∑<var>w<sub>i</sub>f<sub>i</sub></var>(<var>x</var>) (<var>w<sub>i</sub></var> ≥ 0)；（2）仿射复合 <var>f</var>(<var>Ax</var>+<var>b</var>)；（3）逐点上确界 sup<sub><var>α</var></sub> <var>f<sub>α</sub></var>(<var>x</var>)（如 max(0, 1−<var>z</var>)）；（4）凸集上的部分最小化 inf<sub><var>y</var>∈<var>C</var></sub> <var>f</var>(<var>x</var>,<var>y</var>)。</li>
+    </ul>
+
+    <div class="box thm">
+      <p><strong>定理 2.1（完整证明）：凸函数任意局部极小即全局极小</strong></p>
+      <p>设 <var>f</var> 是凸集 <var>C</var> 上的凸函数。若 <var>x</var><sup>*</sup> ∈ <var>C</var> 为局部极小点，则 <var>x</var><sup>*</sup> 必为全局极小点；若 <var>f</var> 严格凸，则全局极小点唯一。</p>
+      <p><strong>证明</strong>：反证法。假设存在 <var>y</var> ∈ <var>C</var> 使 <var>f</var>(<var>y</var>) &lt; <var>f</var>(<var>x</var><sup>*</sup>)。由局部极小定义，存在 <var>r</var> &gt; 0，对一切满足 ‖<var>z</var> − <var>x</var><sup>*</sup>‖<sub>2</sub> &lt; <var>r</var> 的可行点 <var>z</var> ∈ <var>C</var> 均有 <var>f</var>(<var>z</var>) ≥ <var>f</var>(<var>x</var><sup>*</sup>)。</p>
+      <p>取 <var>θ</var> ∈ (0, min(1, <var>r</var>/‖<var>y</var> − <var>x</var><sup>*</sup>‖<sub>2</sub>))，令 <var>z<sub>θ</sub></var> = (1−<var>θ</var>)<var>x</var><sup>*</sup> + <var>θy</var>。由 <var>C</var> 凸性知 <var>z<sub>θ</sub></var> ∈ <var>C</var>，且 ‖<var>z<sub>θ</sub></var> − <var>x</var><sup>*</sup>‖<sub>2</sub> = <var>θ</var>‖<var>y</var> − <var>x</var><sup>*</sup>‖<sub>2</sub> &lt; <var>r</var>，故必有 <var>f</var>(<var>z<sub>θ</sub></var>) ≥ <var>f</var>(<var>x</var><sup>*</sup>)。但由 Jensen 不等式：</p>
+      <div class="math"><var>f</var>(<var>z<sub>θ</sub></var>) ≤ (1−<var>θ</var>)<var>f</var>(<var>x</var><sup>*</sup>) + <var>θf</var>(<var>y</var>) &lt; (1−<var>θ</var>)<var>f</var>(<var>x</var><sup>*</sup>) + <var>θf</var>(<var>x</var><sup>*</sup>) = <var>f</var>(<var>x</var><sup>*</sup>)</div>
+      <p>矛盾！故 <var>x</var><sup>*</sup> 是全局极小点。若 <var>f</var> 严格凸且存在两个不同全局极小点 <var>x</var><sub>1</sub><sup>*</sup> ≠ <var>x</var><sub>2</sub><sup>*</sup>（同取最小值 <var>f</var><sup>*</sup>），其中点 0.5(<var>x</var><sub>1</sub><sup>*</sup>+<var>x</var><sub>2</sub><sup>*</sup>) 函数值严格小于 <var>f</var><sup>*</sup>，矛盾，故唯一。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 2.1（Hessian 判据检验凸性）</strong>：判断 <var>f</var>(<var>x</var><sub>1</sub>, <var>x</var><sub>2</sub>) = <var>x</var><sub>1</sub><sup>2</sup> − 2<var>x</var><sub>1</sub><var>x</var><sub>2</sub> + 3<var>x</var><sub>2</sub><sup>2</sup> + exp(<var>x</var><sub>1</sub> + 2<var>x</var><sub>2</sub>) 是否严格凸。</p>
+      <p><strong>解</strong>：计算 Hessian：</p>
+      <div class="math">∇<sup>2</sup><var>f</var>(<var>x</var>) = [[2, −2], [−2, 6]] + exp(<var>x</var><sub>1</sub>+2<var>x</var><sub>2</sub>)·[[1, 2], [2, 4]]</div>
+      <p>第一项顺序主子式 Δ<sub>1</sub> = 2 &gt; 0, Δ<sub>2</sub> = 12 − 4 = 8 &gt; 0，故严格正定；第二项等于 exp(<var>x</var><sub>1</sub>+2<var>x</var><sub>2</sub>)<var>uu</var><sup>T</sup>（<var>u</var> = [1, 2]<sup>T</sup>），恒半正定。正定加半正定仍严格正定，因此 <var>f</var> 在 ℝ<sup>2</sup> 上严格凸。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：把“按每个单变量分别凸”误以为“联合凸”。反例 <var>f</var>(<var>x</var><sub>1</sub>,<var>x</var><sub>2</sub>) = <var>x</var><sub>1</sub><var>x</var><sub>2</sub> 分别对 <var>x</var><sub>1</sub>, <var>x</var><sub>2</sub> 线性，但联合 Hessian [[0,1],[1,0]] 特征值为 ±1（马鞍面，非凸）。另外，凸函数的局部<strong>极大值</strong>完全不唯一，不能套用极小值定理。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 3 章 ==================== -->
+  <section id="s3">
+    <h2>梯度下降与收敛率</h2>
+
+    <p><strong>直觉</strong>：梯度下降每步沿负梯度 <var>x</var><sup>(<var>k</var>+1)</sup> = <var>x</var><sup>(<var>k</var>)</sup> − <var>η</var>∇<var>f</var>(<var>x</var><sup>(<var>k</var>)</sup>) 下山。步子迈多大不会跨过谷底震荡发散，由最大曲率（<var>L</var>-光滑性）限制；走得有多快，由最平方向曲率（<var>μ</var>-强凸性）决定。</p>
+
+    <div class="box def">
+      <p><strong><var>L</var>-光滑与 <var>μ</var>-强凸</strong>：若 ‖∇<var>f</var>(<var>y</var>) − ∇<var>f</var>(<var>x</var>)‖<sub>2</sub> ≤ <var>L</var>‖<var>y</var> − <var>x</var>‖<sub>2</sub>（二阶等价于 ∇<sup>2</sup><var>f</var> ⪯ <var>LI</var>），称 <var>f</var> 为 <var>L</var>-光滑；若 <var>f</var>(<var>y</var>) ≥ <var>f</var>(<var>x</var>) + ∇<var>f</var>(<var>x</var>)<sup>T</sup>(<var>y</var>−<var>x</var>) + <span class="frac"><span><var>μ</var></span><span>2</span></span>‖<var>y</var>−<var>x</var>‖<sub>2</sub><sup>2</sup>（二阶等价于 <var>μI</var> ⪯ ∇<sup>2</sup><var>f</var>），称 <var>f</var> 为 <var>μ</var>-强凸。比值 <strong><var>κ</var> = <var>L</var>/<var>μ</var></strong> 称为<strong>条件数</strong>。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>L-光滑下降引理与最优步长 1/<var>L</var> 推导</strong></p>
+      <p>由微积分基本定理 <var>f</var>(<var>y</var>) − <var>f</var>(<var>x</var>) = ∫<sub>0</sub><sup>1</sup> ∇<var>f</var>(<var>x</var>+<var>t</var>(<var>y</var>−<var>x</var>))<sup>T</sup>(<var>y</var>−<var>x</var>) d<var>t</var>，减去 ∇<var>f</var>(<var>x</var>)<sup>T</sup>(<var>y</var>−<var>x</var>) 后用 Cauchy–Schwarz 与 <var>L</var>-光滑性：</p>
+      <div class="math"><var>f</var>(<var>y</var>) − <var>f</var>(<var>x</var>) − ∇<var>f</var>(<var>x</var>)<sup>T</sup>(<var>y</var>−<var>x</var>) ≤ ∫<sub>0</sub><sup>1</sup> <var>Lt</var>‖<var>y</var>−<var>x</var>‖<sub>2</sub><sup>2</sup> d<var>t</var> = <span class="frac"><span><var>L</var></span><span>2</span></span>‖<var>y</var>−<var>x</var>‖<sub>2</sub><sup>2</sup></div>
+      <p>代入更新 <var>y</var> = <var>x</var> − <var>η</var>∇<var>f</var>(<var>x</var>) 得：<var>f</var>(<var>x</var> − <var>η</var>∇<var>f</var>(<var>x</var>)) ≤ <var>f</var>(<var>x</var>) − <var>η</var>(1 − <span class="frac"><span><var>Lη</var></span><span>2</span></span>)‖∇<var>f</var>(<var>x</var>)‖<sub>2</sub><sup>2</sup>。当 <strong><var>η</var> = 1/<var>L</var></strong> 时右端系数取最大值 1/(2<var>L</var>)，即：</p>
+      <div class="math"><var>f</var>(<var>x</var><sup>(<var>k</var>+1)</sup>) ≤ <var>f</var>(<var>x</var><sup>(<var>k</var>)</sup>) − <span class="frac"><span>1</span><span>2<var>L</var></span></span>‖∇<var>f</var>(<var>x</var><sup>(<var>k</var>)</sup>)‖<sub>2</sub><sup>2</sup></div>
+    </div>
+
+    <h3><var>μ</var>-强凸线性收敛率</h3>
+    <p>在 <var>μ</var>-强凸不等式右端对 <var>y</var> 求极小值，立得 Polyak–Łojasiewicz 不等式：‖∇<var>f</var>(<var>x</var>)‖<sub>2</sub><sup>2</sup> ≥ 2<var>μ</var>(<var>f</var>(<var>x</var>) − <var>f</var><sup>*</sup>)。代入上式并递推 <var>k</var> 步：</p>
+    <div class="math"><var>f</var>(<var>x</var><sup>(<var>k</var>)</sup>) − <var>f</var><sup>*</sup> ≤ (1 − <span class="frac"><span><var>μ</var></span><span><var>L</var></span></span>)<sup><var>k</var></sup>(<var>f</var>(<var>x</var><sup>(0)</sup>) − <var>f</var><sup>*</sup>) = (1 − <span class="frac"><span>1</span><span><var>κ</var></span></span>)<sup><var>k</var></sup>(<var>f</var>(<var>x</var><sup>(0)</sup>) − <var>f</var><sup>*</sup>)</div>
+    <p>要达 <var>ε</var> 精度需迭代 <var>O</var>(<var>κ</var> ln(1/<var>ε</var>)) 步（若仅凸而 <var>μ</var> = 0，则退化为次线性 <var>O</var>(1/<var>k</var>)）。可见<strong>条件数 <var>κ</var> 越大，步长被陡峭方向卡得越死，平缓方向推进越慢</strong>。</p>
+
+    <div class="box ex">
+      <p><strong>例 3.1（<var>κ</var> = 50 狭长峡谷震荡算例）</strong>：设 <var>f</var>(<var>x</var><sub>1</sub>, <var>x</var><sub>2</sub>) = <span class="frac"><span>1</span><span>2</span></span>(<var>x</var><sub>1</sub><sup>2</sup> + 50<var>x</var><sub>2</sub><sup>2</sup>)，故 <var>μ</var> = 1, <var>L</var> = 50, <var>κ</var> = 50, <var>f</var><sup>*</sup> = 0。从 <var>x</var><sup>(0)</sup> = (10, 2)<sup>T</sup>（<var>f</var> = 150）出发，更新为 <var>x</var><sub>1</sub><sup>(<var>k</var>+1)</sup> = (1−<var>η</var>)<var>x</var><sub>1</sub><sup>(<var>k</var>)</sup>、<var>x</var><sub>2</sub><sup>(<var>k</var>+1)</sup> = (1−50<var>η</var>)<var>x</var><sub>2</sub><sup>(<var>k</var>)</sup>：</p>
+      <table>
+        <thead><tr><th>步数 <var>k</var></th><th><var>η</var> = 1/<var>L</var> = 0.02</th><th><var>η</var> = 2/(<var>L</var>+<var>μ</var>) = 2/51</th><th><var>η</var> = 0.035（越过 1/<var>L</var>）</th></tr></thead>
+        <tbody>
+          <tr><td>0</td><td>(10.000, 2.000), <var>f</var>=150.000</td><td>(10.000, 2.000), <var>f</var>=150.000</td><td>(10.000, 2.000), <var>f</var>=150.000</td></tr>
+          <tr><td>1</td><td>(9.800, 0.000), <var>f</var>=48.020</td><td>(9.608, −1.922), <var>f</var>=138.466</td><td>(9.650, −1.500), <var>f</var>=102.811</td></tr>
+          <tr><td>2</td><td>(9.604, 0.000), <var>f</var>=46.118</td><td>(9.231, 1.846), <var>f</var>=127.819</td><td>(9.312, 1.125), <var>f</var>=75.000</td></tr>
+          <tr><td>3</td><td>(9.412, 0.000), <var>f</var>=44.292</td><td>(8.869, −1.774), <var>f</var>=117.990</td><td>(8.986, −0.844), <var>f</var>=58.175</td></tr>
+          <tr><td>4</td><td>(9.224, 0.000), <var>f</var>=42.538</td><td>(8.521, 1.704), <var>f</var>=108.918</td><td>(8.672, 0.633), <var>f</var>=47.611</td></tr>
+          <tr><td>5</td><td>(9.039, 0.000), <var>f</var>=40.854</td><td>(8.187, −1.637), <var>f</var>=100.543</td><td>(8.368, −0.475), <var>f</var>=40.645</td></tr>
+        </tbody>
+      </table>
+      <p>当 <var>η</var> ∈ (0.02, 0.04) 如 <var>η</var> = 0.035 时，1−50<var>η</var> = −0.75，导致 <var>x</var><sub>2</sub> 沿陡壁剧烈正负震荡（2 → −1.5 → 1.125），而平缓方向 <var>x</var><sub>1</sub> 5 步才挪到 8.368；一旦 <var>η</var> ≥ 0.04 即发散。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：以为 <var>η</var> &gt; 1/<var>L</var> 就一定发散。其实二次函数的稳定域是 <strong><var>η</var> &lt; 2/<var>L</var></strong>，在 (1/<var>L</var>, 2/<var>L</var>) 之间虽然震荡但仍收敛；但若未做特征缩放导致 <var>κ</var> 极大，即使取最优步长 2/(<var>L</var>+<var>μ</var>)，收敛因子 (<var>κ</var>−1)/(<var>κ</var>+1) 也逼近 1。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 4 章 ==================== -->
+  <section id="s4">
+    <h2>牛顿法与拟牛顿思想</h2>
+
+    <p><strong>直觉</strong>：梯度下降只看一阶坡度；牛顿法利用二阶 Hessian 在当前点构造一只局部二次碗并一步跳到碗底，不仅能自动抵消各个方向的曲率畸变（如在例 3.1 上一步直接到原点），在极小点附近更是呈二次速率收敛。</p>
+
+    <div class="box def">
+      <p><strong>牛顿法</strong>：极小化二阶泰勒近似 <var>f</var>(<var>x</var>) + ∇<var>f</var>(<var>x</var>)<sup>T</sup><var>d</var> + <span class="frac"><span>1</span><span>2</span></span><var>d</var><sup>T</sup>∇<sup>2</sup><var>f</var>(<var>x</var>)<var>d</var>，当 ∇<sup>2</sup><var>f</var>(<var>x</var>) ≻ 0 时解得牛顿方向与更新：</p>
+      <div class="math"><var>d</var><sub>nt</sub> = −[∇<sup>2</sup><var>f</var>(<var>x</var><sup>(<var>k</var>)</sup>)]<sup>−1</sup>∇<var>f</var>(<var>x</var><sup>(<var>k</var>)</sup>), &nbsp;&nbsp; <var>x</var><sup>(<var>k</var>+1)</sup> = <var>x</var><sup>(<var>k</var>)</sup> + <var>t<sub>k</sub></var><var>d</var><sub>nt</sub></div>
+      <p><var>t<sub>k</sub></var> = 1 为纯牛顿法；配合回溯线搜索确定 <var>t<sub>k</sub></var> ∈ (0,1] 称为阻尼牛顿法。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>仿射不变性与 Hessian 代价</strong>：作任意可逆坐标变换 <var>x</var> = <var>Ay</var>，记 <var>g</var>(<var>y</var>) = <var>f</var>(<var>Ay</var>)。由 ∇<var>g</var> = <var>A</var><sup>T</sup>∇<var>f</var> 与 ∇<sup>2</sup><var>g</var> = <var>A</var><sup>T</sup>∇<sup>2</sup><var>fA</var>，得 <var>d<sub>y</sub></var> = −(<var>A</var><sup>T</sup>∇<sup>2</sup><var>fA</var>)<sup>−1</sup><var>A</var><sup>T</sup>∇<var>f</var> = <var>A</var><sup>−1</sup><var>d<sub>x</sub></var>，故 <var>A</var>(<var>y</var>+<var>d<sub>y</sub></var>) = <var>x</var>+<var>d<sub>x</sub></var>——<strong>牛顿轨迹与坐标拉伸/旋转完全无关</strong>。然而，存储 Hessian 需 <var>O</var>(<var>d</var><sup>2</sup>) 空间、求逆解方程需 <strong><var>O</var>(<var>d</var><sup>3</sup>)</strong> 时间，对高维深度学习模型代价过高。</p>
+    </div>
+
+    <p><strong>拟牛顿思想（BFGS 与 L-BFGS）</strong>：不显式求 Hessian，而是用位移 <var>s<sub>k</sub></var> = <var>x</var><sup>(<var>k</var>+1)</sup>−<var>x</var><sup>(<var>k</var>)</sup> 与梯度差 <var>y<sub>k</sub></var> = ∇<var>f</var>(<var>x</var><sup>(<var>k</var>+1)</sup>)−∇<var>f</var>(<var>x</var><sup>(<var>k</var>)</sup>) 维护逆 Hessian 近似 <var>H<sub>k</sub></var>，使其满足割线方程 <var>H<sub>k+1</sub>y<sub>k</sub></var> = <var>s<sub>k</sub></var>。<strong>BFGS</strong> 通过对称正定秩-2 更新将单步降为 <var>O</var>(<var>d</var><sup>2</sup>)；<strong>L-BFGS</strong> 仅保留最近 <var>m</var> 组 (<var>s<sub>i</sub></var>, <var>y<sub>i</sub></var>) 向量对，把内存与计算双双降至 <strong><var>O</var>(<var>md</var>)</strong>。</p>
+
+    <div class="box ex">
+      <p><strong>例 4.1（牛顿法二次收敛算例）</strong>：求 <var>f</var>(<var>x</var>) = exp(<var>x</var>) + <var>x</var><sup>2</sup> − 2<var>x</var> 的极小值（<var>x</var><sup>(0)</sup> = 2.0）。<var>f</var>′(<var>x</var>) = exp(<var>x</var>)+2<var>x</var>−2，<var>f</var>″(<var>x</var>) = exp(<var>x</var>)+2，实测前 5 步：</p>
+      <table>
+        <thead><tr><th>步数 <var>k</var></th><th><var>x</var><sup>(<var>k</var>)</sup></th><th><var>f</var>(<var>x</var><sup>(<var>k</var>)</sup>)</th><th>|<var>f</var>′(<var>x</var><sup>(<var>k</var>)</sup>)|</th></tr></thead>
+        <tbody>
+          <tr><td>0</td><td>2.0000000000</td><td>7.3890560989</td><td>9.389 × 10<sup>0</sup></td></tr>
+          <tr><td>1</td><td>1.0000000000</td><td>1.7182818285</td><td>2.718 × 10<sup>0</sup></td></tr>
+          <tr><td>2</td><td>0.4238831152</td><td>0.8597936620</td><td>3.756 × 10<sup>−1</sup></td></tr>
+          <tr><td>3</td><td>0.3174030455</td><td>0.8394946683</td><td>8.362 × 10<sup>−3</sup></td></tr>
+          <tr><td>4</td><td>0.3149243089</td><td>0.8394843010</td><td>4.216 × 10<sup>−6</sup></td></tr>
+          <tr><td>5</td><td>0.3149230578</td><td>0.8394843010</td><td>1.072 × 10<sup>−12</sup></td></tr>
+        </tbody>
+      </table>
+      <p>第 3→4→5 步梯度误差有效数字从 2 位翻倍到 5 位再翻倍到 11 位，体现典型二次收敛。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：在非凸点上直接使用未修正的牛顿步！一旦 Hessian 有负特征值（靠近鞍点或极大值），−[∇<sup>2</sup><var>f</var>]<sup>−1</sup>∇<var>f</var> 会变成上升方向甚至把迭代点吸到鞍点上，必须加阻尼正则 [∇<sup>2</sup><var>f</var> + <var>γI</var>]<sup>−1</sup> 并配合线搜索。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 5 章 ==================== -->
+  <section id="s5">
+    <h2>拉格朗日对偶与强对偶</h2>
+
+    <p><strong>直觉</strong>：对偶思想把“硬性禁止越界”变成“对违约行为征税”：只要对不等式违约征收非负罚金 <var>λ<sub>i</sub></var> ≥ 0，那么在全空间无约束求得的最小总成本，永远不会高于原可行域内的最优值——于是我们得到了一个自动给出的下界工具。</p>
+
+    <div class="box def">
+      <p><strong>拉格朗日函数与对偶问题</strong>：对标准问题（定义域 𝒟），引入乘子 <var>λ</var> ≥ 0 与 <var>ν</var>：</p>
+      <div class="math"><var>L</var>(<var>x</var>,<var>λ</var>,<var>ν</var>) = <var>f</var><sub>0</sub>(<var>x</var>) + ∑<sub><var>i</var>=1</sub><sup><var>m</var></sup> <var>λ<sub>i</sub>f<sub>i</sub></var>(<var>x</var>) + ∑<sub><var>j</var>=1</sub><sup><var>p</var></sup> <var>ν<sub>j</sub>h<sub>j</sub></var>(<var>x</var>), &nbsp;&nbsp; <var>g</var>(<var>λ</var>,<var>ν</var>) = inf<sub><var>x</var>∈𝒟</sub> <var>L</var>(<var>x</var>,<var>λ</var>,<var>ν</var>)</div>
+      <p><strong>对偶问题</strong>为 <var>d</var><sup>*</sup> = max<sub><var>λ</var>≥0,<var>ν</var></sub> <var>g</var>(<var>λ</var>,<var>ν</var>)。差值 <var>p</var><sup>*</sup> − <var>d</var><sup>*</sup> 称为<strong>对偶间隙</strong>（<var>p</var><sup>*</sup> 为原问题最优值）。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>定理 5.1（对偶函数恒凹）</strong>：无论原问题是否凸，对偶函数 <var>g</var>(<var>λ</var>, <var>ν</var>) 永远是<strong>凹函数</strong>。</p>
+      <p><strong>证明</strong>：对每一个固定的 <var>x</var> ∈ 𝒟，<var>L</var>(<var>x</var>, <var>λ</var>, <var>ν</var>) 是 (<var>λ</var>, <var>ν</var>) 的仿射函数（既凸又凹）。因此 −<var>g</var>(<var>λ</var>, <var>ν</var>) = sup<sub><var>x</var>∈𝒟</sub>(−<var>L</var>(<var>x</var>, <var>λ</var>, <var>ν</var>)) 是一族仿射函数的逐点上确界，由第 2 章保凸性质知 −<var>g</var> 必凸，故 <var>g</var> 恒凹！</p>
+      <p><strong>定理 5.2（弱对偶恒成立）</strong>：对任意优化问题与任意 <var>λ</var> ≥ 0，恒有 <strong><var>d</var><sup>*</sup> ≤ <var>p</var><sup>*</sup></strong>。</p>
+      <p><strong>证明</strong>：对任意原可行点 <var>x̃</var>（满足 <var>f<sub>i</sub></var>(<var>x̃</var>) ≤ 0, <var>h<sub>j</sub></var>(<var>x̃</var>) = 0），因 <var>λ<sub>i</sub></var> ≥ 0，有 <var>λ<sub>i</sub>f<sub>i</sub></var>(<var>x̃</var>) ≤ 0 且 <var>ν<sub>j</sub>h<sub>j</sub></var>(<var>x̃</var>) = 0，故 <var>g</var>(<var>λ</var>,<var>ν</var>) ≤ <var>L</var>(<var>x̃</var>,<var>λ</var>,<var>ν</var>) ≤ <var>f</var><sub>0</sub>(<var>x̃</var>)。对 <var>x̃</var> 取下确界得 <var>g</var>(<var>λ</var>,<var>ν</var>) ≤ <var>p</var><sup>*</sup>，再对 (<var>λ</var>≥0,<var>ν</var>) 取极大即得 <var>d</var><sup>*</sup> ≤ <var>p</var><sup>*</sup>。</p>
+    </div>
+
+    <div class="box thm">
+      <p><strong>Slater 强对偶条件</strong>：若原问题是凸优化问题（等式约束为 <var>Ax</var> = <var>b</var>），且存在严格可行内点 <var>x̃</var> ∈ relint(𝒟) 满足 <var>Ax̃</var> = <var>b</var> 与 <var>f<sub>i</sub></var>(<var>x̃</var>) &lt; 0（若第 <var>i</var> 个不等式本身是仿射函数，仅需 <var>f<sub>i</sub></var>(<var>x̃</var>) ≤ 0），则<strong>强对偶 <var>d</var><sup>*</sup> = <var>p</var><sup>*</sup> 成立</strong>（且当 <var>p</var><sup>*</sup> 有限时对偶最优解可达）。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 5.1（强对偶计算实例）</strong>：求解 min <span class="frac"><span>1</span><span>2</span></span>(<var>x</var><sub>1</sub>−3)<sup>2</sup> + <span class="frac"><span>1</span><span>2</span></span>(<var>x</var><sub>2</sub>−4)<sup>2</sup>，s.t. <var>x</var><sub>1</sub> + 2<var>x</var><sub>2</sub> − 6 ≤ 0。</p>
+      <p><strong>解</strong>：点 (0, 0)<sup>T</sup> 满足 0+0−6 &lt; 0，满足 Slater 条件。对 <var>L</var>(<var>x</var>,<var>λ</var>) = <span class="frac"><span>1</span><span>2</span></span>(<var>x</var><sub>1</sub>−3)<sup>2</sup> + <span class="frac"><span>1</span><span>2</span></span>(<var>x</var><sub>2</sub>−4)<sup>2</sup> + <var>λ</var>(<var>x</var><sub>1</sub>+2<var>x</var><sub>2</sub>−6) 关于 <var>x</var> 求导置零得 <var>x</var><sub>1</sub> = 3−<var>λ</var>, <var>x</var><sub>2</sub> = 4−2<var>λ</var>，代回得凹对偶函数：</p>
+      <div class="math"><var>g</var>(<var>λ</var>) = −<span class="frac"><span>5</span><span>2</span></span><var>λ</var><sup>2</sup> + 5<var>λ</var></div>
+      <p>在 <var>λ</var> ≥ 0 上极大化得 <var>λ</var><sup>*</sup> = 1，故 <var>d</var><sup>*</sup> = <var>g</var>(1) = <strong>2.5</strong>。对应 <var>x</var><sup>*</sup> = (2, 2)<sup>T</sup>，原目标 <var>p</var><sup>*</sup> = 0.5×(1+4) = <strong>2.5</strong> = <var>d</var><sup>*</sup>，对偶间隙为零。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：认为“凸问题就自动满足强对偶”。若可行域退化、没有任何严格满足不等式内点（违反 Slater 条件），凸问题也可能出现非零对偶间隙。同时求 inf<sub><var>x</var></sub> <var>L</var> 时若结果为 −∞，隐含着对偶变量的可行域限制。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 6 章 ==================== -->
+  <section id="s6">
+    <h2>KKT 条件与不等式约束求解</h2>
+
+    <p><strong>直觉</strong>：球滚到墙角停住时，如果还没碰到墙（约束严格松弛），球自身重力梯度必须为零；如果顶在墙面上（紧约束），墙壁只能提供向内的推力（<var>λ<sub>i</sub></var> ≥ 0），绝不能把球吸出墙外。KKT 条件用四条准则精确刻画了这两种状态。</p>
+
+    <div class="box thm">
+      <p><strong>从强对偶推导四条 KKT 条件</strong>：设强对偶成立，(<var>x</var><sup>*</sup>, <var>λ</var><sup>*</sup>, <var>ν</var><sup>*</sup>) 分别为原对偶最优解且函数可微，沿弱对偶证明链：</p>
+      <div class="math"><var>f</var><sub>0</sub>(<var>x</var><sup>*</sup>) = <var>g</var>(<var>λ</var><sup>*</sup>,<var>ν</var><sup>*</sup>) = inf<sub><var>x</var></sub> <var>L</var>(<var>x</var>,<var>λ</var><sup>*</sup>,<var>ν</var><sup>*</sup>) ≤ <var>L</var>(<var>x</var><sup>*</sup>,<var>λ</var><sup>*</sup>,<var>ν</var><sup>*</sup>) ≤ <var>f</var><sub>0</sub>(<var>x</var><sup>*</sup>)</div>
+      <p>首尾相等迫使两处不等号同时取等，直接得到四条 KKT 条件：</p>
+      <ol>
+        <li><strong>原始可行性</strong>：<var>f<sub>i</sub></var>(<var>x</var><sup>*</sup>) ≤ 0, &nbsp; <var>h<sub>j</sub></var>(<var>x</var><sup>*</sup>) = 0；</li>
+        <li><strong>对偶可行性</strong>：<var>λ<sub>i</sub></var><sup>*</sup> ≥ 0；</li>
+        <li><strong>互补松弛性</strong>：∑<var>λ<sub>i</sub></var><sup>*</sup><var>f<sub>i</sub></var>(<var>x</var><sup>*</sup>) = 0 且每项 ≤ 0 ⇒ <strong><var>λ<sub>i</sub></var><sup>*</sup><var>f<sub>i</sub></var>(<var>x</var><sup>*</sup>) = 0</strong>（紧约束乘子可正，松弛约束乘子必零）；</li>
+        <li><strong>稳定点条件</strong>：<var>x</var><sup>*</sup> 极小化 <var>L</var>(·, <var>λ</var><sup>*</sup>, <var>ν</var><sup>*</sup>) ⇒ <strong>∇<var>f</var><sub>0</sub>(<var>x</var><sup>*</sup>) + ∑<var>λ<sub>i</sub></var><sup>*</sup>∇<var>f<sub>i</sub></var>(<var>x</var><sup>*</sup>) + ∑<var>ν<sub>j</sub></var><sup>*</sup>∇<var>h<sub>j</sub></var>(<var>x</var><sup>*</sup>) = 0</strong>。</li>
+      </ol>
+      <p>对凸优化问题，满足 KKT 条件是全局最优的<strong>充分条件</strong>；若满足 Slater 条件，也是<strong>必要条件</strong>。</p>
+    </div>
+
+    <div class="box ex">
+      <p><strong>例 6.1（带非负约束二次规划 KKT 手算）</strong>：求解 min <span class="frac"><span>1</span><span>2</span></span>(<var>x</var><sub>1</sub>−3)<sup>2</sup> + <span class="frac"><span>1</span><span>2</span></span>(<var>x</var><sub>2</sub>−4)<sup>2</sup>，s.t. <var>g</var><sub>1</sub> = <var>x</var><sub>1</sub>+2<var>x</var><sub>2</sub>−6 ≤ 0, <var>g</var><sub>2</sub> = −<var>x</var><sub>1</sub> ≤ 0, <var>g</var><sub>3</sub> = −<var>x</var><sub>2</sub> ≤ 0。</p>
+      <p><strong>解</strong>：稳定点条件为 <var>x</var><sub>1</sub>−3+<var>λ</var><sub>1</sub>−<var>λ</var><sub>2</sub> = 0 和 <var>x</var><sub>2</sub>−4+2<var>λ</var><sub>1</sub>−<var>λ</var><sub>3</sub> = 0，互补松弛为 <var>λ</var><sub>1</sub>(<var>x</var><sub>1</sub>+2<var>x</var><sub>2</sub>−6) = 0, <var>λ</var><sub>2</sub><var>x</var><sub>1</sub> = 0, <var>λ</var><sub>3</sub><var>x</var><sub>2</sub> = 0。</p>
+      <ul>
+        <li>若 <var>λ</var><sub>1</sub> = 0 且 <var>x</var><sub>1</sub>,<var>x</var><sub>2</sub> &gt; 0，得 (3, 4)<sup>T</sup>，但 3+8−6 = 5 &gt; 0 不可行；</li>
+        <li>令 <var>g</var><sub>1</sub> 紧且试探 <var>x</var><sub>1</sub>,<var>x</var><sub>2</sub> &gt; 0（则 <var>λ</var><sub>2</sub> = <var>λ</var><sub>3</sub> = 0）：<var>x</var><sub>1</sub> = 3−<var>λ</var><sub>1</sub>, <var>x</var><sub>2</sub> = 4−2<var>λ</var><sub>1</sub>，代入 <var>x</var><sub>1</sub>+2<var>x</var><sub>2</sub> = 6 得 11−5<var>λ</var><sub>1</sub> = 6 ⇒ <strong><var>λ</var><sub>1</sub><sup>*</sup> = 1 &gt; 0</strong>。</li>
+      </ul>
+      <p>回代得 <var>x</var><sup>*</sup> = <strong>(2, 2)<sup>T</sup></strong> &gt; 0，所有原始可行性、对偶可行性（<var>λ</var><sup>*</sup> = (1,0,0) ≥ 0）、互补松弛与稳定点全部满足，全局最优值 <var>f</var><sup>*</sup> = <strong>2.5</strong>。</p>
+    </div>
+
+    <h3>连接 SVM 支持向量的互补松弛性</h3>
+    <p>对第 1 章软间隔 SVM 的两个不等式分别引入乘子 <var>α<sub>i</sub></var> ≥ 0 与 <var>μ<sub>i</sub></var> ≥ 0，对 <var>ξ<sub>i</sub></var> 求稳定点得 <var>C</var> − <var>α<sub>i</sub></var> − <var>μ<sub>i</sub></var> = 0（即 0 ≤ <var>α<sub>i</sub></var> ≤ <var>C</var>）。互补松弛性给出：</p>
+    <div class="math"><var>α<sub>i</sub></var><sup>*</sup>[1 − <var>ξ<sub>i</sub></var><sup>*</sup> − <var>y<sub>i</sub></var>(<var>w</var><sup>*T</sup><var>x<sub>i</sub></var>+<var>b</var><sup>*</sup>)] = 0, &nbsp;&nbsp; (<var>C</var> − <var>α<sub>i</sub></var><sup>*</sup>)<var>ξ<sub>i</sub></var><sup>*</sup> = 0</div>
+    <p>由此精确划分样本角色：间隔外样本（<var>y<sub>i</sub></var>(<var>w</var><sup>*T</sup><var>x<sub>i</sub></var>+<var>b</var><sup>*</sup>) &gt; 1, <var>ξ<sub>i</sub></var><sup>*</sup> = 0）必有 <strong><var>α<sub>i</sub></var><sup>*</sup> = 0</strong>（非支持向量，对 <var>w</var><sup>*</sup> = ∑<var>α<sub>i</sub></var><sup>*</sup><var>y<sub>i</sub>x<sub>i</sub></var> 零贡献）；0 &lt; <var>α<sub>i</sub></var><sup>*</sup> &lt; <var>C</var> 时 <var>ξ<sub>i</sub></var><sup>*</sup> = 0 且样本恰落在间隔边界上；越界样本（<var>ξ<sub>i</sub></var><sup>*</sup> &gt; 0）必有 <strong><var>α<sub>i</sub></var><sup>*</sup> = <var>C</var></strong>。</p>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：手算分支时忘记检查 <strong><var>λ<sub>i</sub></var> ≥ 0</strong>！如果某条紧约束解出 <var>λ<sub>i</sub></var> &lt; 0，说明它违背对偶可行性，必须舍弃该分支并释放该约束。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 7 章 ==================== -->
+  <section id="s7">
+    <h2>近端梯度、L1 正则与软阈值</h2>
+
+    <p><strong>直觉</strong>：形如 Lasso 的复合问题 min <var>g</var>(<var>x</var>) + <var>h</var>(<var>x</var>) 中，<var>g</var>(<var>x</var>) 光滑可微而 <var>h</var>(<var>x</var>) = <var>λ</var>‖<var>x</var>‖<sub>1</sub> 在坐标轴有尖角。近端梯度法（ISTA）把问题拆成两半：先顺着 −∇<var>g</var> 走一步，再用近端算子把点“拉向”正则项偏好的稀疏结构。</p>
+
+    <div class="box def">
+      <p><strong>近端算子与近端梯度下降</strong>：对 <var>L</var>-光滑凸函数 <var>g</var> 与闭凸函数 <var>h</var>，定义步长 <var>η</var> &gt; 0 下的近端算子与更新迭代：</p>
+      <div class="math">prox<sub><var>ηh</var></sub>(<var>z</var>) = argmin<sub><var>x</var></sub> { <span class="frac"><span>1</span><span>2<var>η</var></span></span>‖<var>x</var>−<var>z</var>‖<sub>2</sub><sup>2</sup> + <var>h</var>(<var>x</var>) }, &nbsp;&nbsp; <var>x</var><sup>(<var>k</var>+1)</sup> = prox<sub><var>ηh</var></sub>(<var>x</var><sup>(<var>k</var>)</sup> − <var>η</var>∇<var>g</var>(<var>x</var><sup>(<var>k</var>)</sup>))</div>
+    </div>
+
+    <div class="box thm">
+      <p><strong>推导 L1 近端算子：软阈值闭式解</strong></p>
+      <p>取 <var>h</var>(<var>x</var>) = <var>λ</var>‖<var>x</var>‖<sub>1</sub>，记 <var>τ</var> = <var>ηλ</var> &gt; 0。因目标逐分量可分，对第 <var>i</var> 维极小化 <span class="frac"><span>1</span><span>2</span></span>(<var>u</var>−<var>z<sub>i</sub></var>)<sup>2</sup> + <var>τ</var>|<var>u</var>|，次微分最优性要求 0 ∈ <var>u</var><sup>*</sup> − <var>z<sub>i</sub></var> + <var>τ</var>·∂|<var>u</var><sup>*</sup>|（其中 ∂|0| = [−1, 1]）。分段检验：</p>
+      <ul>
+        <li><var>z<sub>i</sub></var> &gt; <var>τ</var> ⇒ <var>u</var><sup>*</sup> = <var>z<sub>i</sub></var> − <var>τ</var> &gt; 0（<var>u</var><sup>*</sup>−<var>z<sub>i</sub></var>+<var>τ</var> = 0）；</li>
+        <li><var>z<sub>i</sub></var> &lt; −<var>τ</var> ⇒ <var>u</var><sup>*</sup> = <var>z<sub>i</sub></var> + <var>τ</var> &lt; 0（<var>u</var><sup>*</sup>−<var>z<sub>i</sub></var>−<var>τ</var> = 0）；</li>
+        <li>|<var>z<sub>i</sub></var>| ≤ <var>τ</var> ⇒ 0 ∈ −<var>z<sub>i</sub></var> + [−<var>τ</var>, <var>τ</var>]，故 <strong><var>u</var><sup>*</sup> = 0</strong>！</li>
+      </ul>
+      <div class="math">[prox<sub><var>ηλ</var>‖·‖<sub>1</sub></sub>(<var>z</var>)]<sub><var>i</var></sub> = <var>S<sub>τ</sub></var>(<var>z<sub>i</sub></var>) = sign(<var>z<sub>i</sub></var>) · max(|<var>z<sub>i</sub></var>| − <var>τ</var>, 0)</div>
+    </div>
+
+    <h3>为什么 L1 产生稀疏精确零解而 L2 不会？</h3>
+    <p><strong>代数原因</strong>：L1 在原点拥有宽度为 [−<var>τ</var>, +<var>τ</var>] 的次微分“死区吸收带”，任何落入其中的试探值都会被直接截断为精确的 0；而 L2 正则的近端算子为 prox(<var>z</var>) = <var>z</var>/(1+<var>ηλ</var>)，只是等比例压缩，只要 <var>z<sub>i</sub></var> ≠ 0 就永远得不到 0。<strong>几何原因</strong>：L1 范数球是顶点恰在坐标轴上的多面体，椭圆等高线几乎总在坐标轴顶点处率先相切。</p>
+
+    <div class="box ex">
+      <p><strong>例 7.1（软阈值数值计算）</strong>：设 <var>τ</var> = <var>ηλ</var> = 1.0，<var>z</var> = (2.5, 0.6, −3.2)<sup>T</sup>。代入 <var>S</var><sub>1.0</sub>(<var>z<sub>i</sub></var>) 得：2.5 → <strong>1.50</strong>，0.6 → <strong>0.00</strong>（精确置零），−3.2 → <strong>−2.20</strong>。而相同参数下 L2 近端算子输出为 (1.25, 0.30, −1.60)<sup>T</sup>，无一为零。</p>
+    </div>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：混淆“软阈值”（保留部分同时向零收缩 <var>τ</var>，对应凸 L1）与“硬阈值”（大于 <var>τ</var> 原封不动，对应非凸 L0）。此外，直接用次梯度法跑 Lasso 往往因步长在零点附近来回跨步而难以得到真正稀疏的零分量。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 第 8 章 ==================== -->
+  <section id="s8">
+    <h2>随机梯度、动量法与 Adam</h2>
+
+    <p><strong>直觉</strong>：在大规模经验风险 min <span class="frac"><span>1</span><span><var>N</var></span></span>∑<var>f<sub>i</sub></var>(<var>x</var>) 上，每步抽一个小批量估算随机梯度（SGD）能省下千倍算力，却也带来了梯度噪声与狭长峡谷震荡的双重挑战。动量法用惯性滤波抵消震荡，Adam 则进一步用二阶矩归一化为每个参数量身定制步长。</p>
+
+    <h3>1. SGD 方差与步长衰减</h3>
+    <div class="box thm">
+      <p>设随机梯度 <var>g<sub>t</sub></var> 无偏且方差 𝔼‖<var>g<sub>t</sub></var> − ∇<var>f</var>(<var>x<sub>t</sub></var>)‖<sub>2</sub><sup>2</sup> ≤ <var>σ</var><sup>2</sup>。在 <var>L</var>-光滑与 <var>μ</var>-强凸下取期望：</p>
+      <div class="math">𝔼[<var>f</var>(<var>x</var><sub><var>t</var>+1</sub>)] − <var>f</var><sup>*</sup> ≤ (1 − <var>μη<sub>t</sub></var>)(𝔼[<var>f</var>(<var>x<sub>t</sub></var>)] − <var>f</var><sup>*</sup>) + <span class="frac"><span><var>Lη<sub>t</sub></var><sup>2</sup><var>σ</var><sup>2</sup></span><span>2</span></span> &nbsp; (<var>η<sub>t</sub></var> ≤ 1/<var>L</var>)</div>
+      <p>若采用恒定步长 <var>η</var>，迭代最终停留在半径正比于 <var>ηLσ</var><sup>2</sup>/(2<var>μ</var>) 的“噪声球”内震荡；欲收敛至精确解，步长需满足 Robbins–Monro 衰减条件：<strong>∑<var>η<sub>t</sub></var> = ∞ 且 ∑<var>η<sub>t</sub></var><sup>2</sup> &lt; ∞</strong>（如 <var>η<sub>t</sub></var> ∝ 1/<var>t</var> 或 1/√<var>t</var>）。</p>
+    </div>
+
+    <h3>2. 动量法与 Adam 偏差校正</h3>
+    <p><strong>Polyak 动量</strong>通过 <var>v<sub>t</sub></var> = <var>βv</var><sub><var>t</var>−1</sub> + <var>g<sub>t</sub></var>, <var>x<sub>t</sub></var> = <var>x</var><sub><var>t</var>−1</sub> − <var>ηv<sub>t</sub></var> 抵消峡谷两侧正负交替的抖动、累积平缓谷底同向梯度，把条件数依赖从 <var>κ</var> 改善至 <strong>√<var>κ</var></strong>。<strong>Adam</strong> 进一步维护一阶矩 <var>m<sub>t</sub></var> 与二阶矩 <var>v<sub>t</sub></var> 并做偏差校正：</p>
+    <div class="math"><var>m<sub>t</sub></var> = <var>β</var><sub>1</sub><var>m</var><sub><var>t</var>−1</sub> + (1−<var>β</var><sub>1</sub>)<var>g<sub>t</sub></var>, &nbsp; <var>v<sub>t</sub></var> = <var>β</var><sub>2</sub><var>v</var><sub><var>t</var>−1</sub> + (1−<var>β</var><sub>2</sub>)<var>g<sub>t</sub></var><sup>2</sup>, &nbsp; <var>m̂<sub>t</sub></var> = <span class="frac"><span><var>m<sub>t</sub></var></span><span>1−<var>β</var><sub>1</sub><sup><var>t</var></sup></span></span>, &nbsp; <var>v̂<sub>t</sub></var> = <span class="frac"><span><var>v<sub>t</sub></var></span><span>1−<var>β</var><sub>2</sub><sup><var>t</var></sup></span></span></div>
+    <div class="math"><var>θ<sub>t</sub></var> = <var>θ</var><sub><var>t</var>−1</sub> − <var>α</var> · <span class="frac"><span><var>m̂<sub>t</sub></var></span><span>√<var>v̂<sub>t</sub></var> + <var>ε</var></span></span></div>
+
+    <div class="box ex">
+      <p><strong>例 8.1（手算 Adam 偏差校正前两步）</strong>：设 <var>f</var>(<var>θ</var>) = <span class="frac"><span>1</span><span>2</span></span><var>θ</var><sup>2</sup>（梯度 <var>g</var> = <var>θ</var>），初值 <var>θ</var><sub>0</sub> = 4.0, <var>m</var><sub>0</sub> = <var>v</var><sub>0</sub> = 0，取 <var>α</var> = 0.5, <var>β</var><sub>1</sub> = 0.9, <var>β</var><sub>2</sub> = 0.999, <var>ε</var> = 10<sup>−8</sup>。</p>
+      <ul>
+        <li><strong>第 1 步 (<var>t</var>=1)</strong>：<var>g</var><sub>1</sub> = 4.0；<var>m</var><sub>1</sub> = 0.4, <var>v</var><sub>1</sub> = 0.016；偏差校正 <var>m̂</var><sub>1</sub> = 0.4/0.1 = <strong>4.0</strong>, <var>v̂</var><sub>1</sub> = 0.016/0.001 = <strong>16.0</strong>；更新 <var>θ</var><sub>1</sub> = 4.0 − 0.5×(4.0/4.0) = <strong>3.500000</strong>。</li>
+        <li><strong>第 2 步 (<var>t</var>=2)</strong>：<var>g</var><sub>2</sub> = 3.5；<var>m</var><sub>2</sub> = 0.9×0.4+0.1×3.5 = <strong>0.71</strong>, <var>v</var><sub>2</sub> = 0.999×0.016+0.001×12.25 = <strong>0.028234</strong>；偏差校正 <var>m̂</var><sub>2</sub> = 0.71/0.19 ≈ <strong>3.736842</strong>, <var>v̂</var><sub>2</sub> = 0.028234/0.001999 ≈ <strong>14.124062</strong>；更新 <var>θ</var><sub>2</sub> = 3.5 − 0.5×(3.736842/√14.124062) ≈ <strong>3.002841</strong>。</li>
+      </ul>
+    </div>
+
+    <h3>纯 NumPy 实测对比：GD / SGD / Momentum / Adam</h3>
+    <p>在同一病态二次函数 <var>f</var>(<var>x</var>) = <span class="frac"><span>1</span><span>2</span></span>(<var>x</var><sub>1</sub><sup>2</sup> + 50<var>x</var><sub>2</sub><sup>2</sup>)（<var>x</var><sup>(0)</sup> = (10, 2)<sup>T</sup>, <var>f</var> = 150）上迭代 200 步（SGD 叠加零均值标准差 0.5 的随机梯度噪声）：</p>
+
+<pre><code class="language-python">import numpy as np
+
+def f_quad(x):
+    return 0.5 * (x[0] ** 2 + 50.0 * x[1] ** 2)
+
+def grad_quad(x):
+    return np.array([x[0], 50.0 * x[1]])
+
+x0 = np.array([10.0, 2.0])
+steps, checkpoints = 200, [0, 10, 50, 100, 200]
+noise = np.random.default_rng(42).normal(0.0, 0.5, size=(steps, 2))
+
+# 1. GD (lr = 1/L = 0.02)
+x = x0.copy(); gd = {0: f_quad(x)}
+for t in range(1, steps + 1):
+    x = x - 0.02 * grad_quad(x)
+    if t in checkpoints: gd[t] = f_quad(x)
+
+# 2. SGD (衰减步长)
+x = x0.copy(); sgd = {0: f_quad(x)}
+for t in range(1, steps + 1):
+    eta_t = 0.035 / (1.0 + 0.01 * t)
+    x = x - eta_t * (grad_quad(x) + noise[t - 1])
+    if t in checkpoints: sgd[t] = f_quad(x)
+
+# 3. Momentum (lr = 0.02, beta = 0.9)
+x, v_mom = x0.copy(), np.zeros(2); mom = {0: f_quad(x)}
+for t in range(1, steps + 1):
+    v_mom = 0.9 * v_mom + grad_quad(x)
+    x = x - 0.02 * v_mom
+    if t in checkpoints: mom[t] = f_quad(x)
+
+# 4. Adam (lr = 0.2, beta1 = 0.9, beta2 = 0.999)
+x, m, v_a = x0.copy(), np.zeros(2), np.zeros(2); adam = {0: f_quad(x)}
+for t in range(1, steps + 1):
+    g = grad_quad(x)
+    m = 0.9 * m + 0.1 * g
+    v_a = 0.999 * v_a + 0.001 * (g ** 2)
+    x = x - 0.2 * (m / (1 - 0.9**t)) / (np.sqrt(v_a / (1 - 0.999**t)) + 1e-8)
+    if t in checkpoints: adam[t] = f_quad(x)</code></pre>
+
+    <table>
+      <thead><tr><th>优化算法与设置</th><th><var>t</var>=0</th><th><var>t</var>=10</th><th><var>t</var>=50</th><th><var>t</var>=100</th><th><var>t</var>=200</th><th>终点坐标</th></tr></thead>
+      <tbody>
+        <tr><td>GD (lr=0.02)</td><td>150.000</td><td>33.380</td><td>6.631</td><td>0.879</td><td>1.547 × 10<sup>−2</sup></td><td>(0.1759, 0.0000)</td></tr>
+        <tr><td>SGD (衰减 lr, 含噪)</td><td>150.000</td><td>25.260</td><td>2.939</td><td>0.381</td><td>1.730 × 10<sup>−2</sup></td><td>(0.1846, 0.0033)</td></tr>
+        <tr><td>Momentum (lr=0.02, <var>β</var>=0.9)</td><td>150.000</td><td>7.790</td><td>0.520</td><td>1.076 × 10<sup>−3</sup></td><td>3.019 × 10<sup>−8</sup></td><td>(0.0000, 0.0000)</td></tr>
+        <tr><td>Adam (lr=0.2)</td><td>150.000</td><td>32.703</td><td>1.626</td><td>3.905 × 10<sup>−3</sup></td><td>2.921 × 10<sup>−8</sup></td><td>(−0.0002, 0.0000)</td></tr>
+      </tbody>
+    </table>
+    <p><strong>结果解读</strong>：200 步内 Momentum 与 Adam 双双把误差压至 10<sup>−8</sup> 量级，比同步数下的 GD（0.0155）精确 6 个数量级；Adam 允许使用 lr=0.2 而不被 1/<var>L</var>=0.02 锁死，正源于二阶矩自适应消去了梯度曲率量纲。</p>
+
+    <div class="box warn">
+      <p><strong>常见误区</strong>：把 L2 正则直接加进 Adam 损失函数的梯度里！在 Adam 中梯度项会被除以 √<var>v̂<sub>t</sub></var>，导致大梯度权重得不到有效衰减；现代训练应使用解耦权重衰减（<strong>AdamW</strong>）。</p>
+    </div>
+  </section>
+
+  <!-- ==================== 习题与解答 ==================== -->
+  <section id="exercises">
+    <h2>习题与解答</h2>
+    <div class="exercises"><ol>
+      <li><strong>[基础 · 建模]</strong> 将概率单纯形约束下的线性回归 min <span class="frac"><span>1</span><span>2</span></span>‖<var>Xw</var> − <var>y</var>‖<sub>2</sub><sup>2</sup> + <var>λ</var>∑<var>w<sub>j</sub></var>（满足 <var>w<sub>j</sub></var> ∈ [0,1] 且 ∑<var>w<sub>j</sub></var> = 1）改写为标准优化形式并判定凸性。
+        <details class="sol"><summary>查看解答</summary>
+          <p>标准形式为：min<sub><var>w</var></sub> <span class="frac"><span>1</span><span>2</span></span>‖<var>Xw</var>−<var>y</var>‖<sub>2</sub><sup>2</sup> + <var>λ</var><strong>1</strong><sup>T</sup><var>w</var>，s.t. −<var>w<sub>j</sub></var> ≤ 0, <var>w<sub>j</sub></var>−1 ≤ 0 (<var>j</var>=1,…,<var>d</var>), <strong>1</strong><sup>T</sup><var>w</var>−1 = 0。目标 Hessian 为 <var>X</var><sup>T</sup><var>X</var> ⪰ 0（凸），所有不等式与等式约束均仿射，故为凸二次规划。</p>
+        </details>
+      </li>
+
+      <li><strong>[基础 · 凸性判定]</strong> 判断 <var>f</var>(<var>x</var><sub>1</sub>,<var>x</var><sub>2</sub>) = <var>x</var><sub>1</sub><sup>4</sup> + 2<var>x</var><sub>1</sub><sup>2</sup> + 2<var>x</var><sub>1</sub><var>x</var><sub>2</sub> + <var>x</var><sub>2</sub><sup>2</sup> 是否凸、是否严格凸。
+        <details class="sol"><summary>查看解答</summary>
+          <p>∇<sup>2</sup><var>f</var>(<var>x</var>) = [[12<var>x</var><sub>1</sub><sup>2</sup>+4, 2], [2, 2]]。顺序主子式 Δ<sub>1</sub> = 12<var>x</var><sub>1</sub><sup>2</sup>+4 ≥ 4 &gt; 0，Δ<sub>2</sub> = 24<var>x</var><sub>1</sub><sup>2</sup>+4 ≥ 4 &gt; 0，故 Hessian 处处严格正定，函数强凸且严格凸。</p>
+        </details>
+      </li>
+
+      <li><strong>[进阶 · 强凸单调性]</strong> 证明可微 <var>μ</var>-强凸函数满足 (∇<var>f</var>(<var>y</var>) − ∇<var>f</var>(<var>x</var>))<sup>T</sup>(<var>y</var> − <var>x</var>) ≥ <var>μ</var>‖<var>y</var> − <var>x</var>‖<sub>2</sub><sup>2</sup>。
+        <details class="sol"><summary>查看解答</summary>
+          <p>写出强凸定义 <var>f</var>(<var>y</var>) ≥ <var>f</var>(<var>x</var>) + ∇<var>f</var>(<var>x</var>)<sup>T</sup>(<var>y</var>−<var>x</var>) + <span class="frac"><span><var>μ</var></span><span>2</span></span>‖<var>y</var>−<var>x</var>‖<sub>2</sub><sup>2</sup>，交换 <var>x</var>,<var>y</var> 再写一条 <var>f</var>(<var>x</var>) ≥ <var>f</var>(<var>y</var>) + ∇<var>f</var>(<var>y</var>)<sup>T</sup>(<var>x</var>−<var>y</var>) + <span class="frac"><span><var>μ</var></span><span>2</span></span>‖<var>x</var>−<var>y</var>‖<sub>2</sub><sup>2</sup>，两式相加消去 <var>f</var>(<var>x</var>)+<var>f</var>(<var>y</var>) 移项即得证。</p>
+        </details>
+      </li>
+
+      <li><strong>[计算 · 收敛率与条件数]</strong> 设 <var>f</var>(<var>x</var>) = <span class="frac"><span>1</span><span>2</span></span>(2<var>x</var><sub>1</sub><sup>2</sup> + 18<var>x</var><sub>2</sub><sup>2</sup>)，求 <var>μ</var>, <var>L</var>, <var>κ</var>。取 <var>η</var> = 1/<var>L</var> 从 <var>x</var><sup>(0)</sup> = (6, 2)<sup>T</sup> 出发，理论上界 (1−1/<var>κ</var>)<sup><var>k</var></sup> 保证 <var>f</var>(<var>x</var><sup>(<var>k</var>)</sup>) ≤ 10<sup>−4</sup><var>f</var>(<var>x</var><sup>(0)</sup>) 需几步？实际需几步？
+        <details class="sol"><summary>查看解答</summary>
+          <p><var>μ</var> = 2, <var>L</var> = 18, <var>κ</var> = 9, <var>η</var> = 1/18。理论上界解 (8/9)<sup><var>k</var></sup> ≤ 10<sup>−4</sup> 得 <var>k</var> ≥ ln(10<sup>−4</sup>)/ln(8/9) ≈ 78.20 ⇒ <strong>79 步</strong>。实际第 1 步后 <var>x</var><sub>2</sub> = 0，<var>f</var>(<var>x</var><sup>(<var>k</var>)</sup>) = 36(8/9)<sup>2<var>k</var></sup> ≤ 72×10<sup>−4</sup> ⇒ <var>k</var> ≥ 0.5·ln(2×10<sup>−4</sup>)/ln(8/9) ≈ 36.16 ⇒ <strong>37 步</strong>。</p>
+        </details>
+      </li>
+
+      <li><strong>[计算 · 牛顿迭代]</strong> 用纯牛顿法对 <var>f</var>(<var>x</var>) = <var>x</var> − ln <var>x</var>（<var>x</var> &gt; 0）从 <var>x</var><sup>(0)</sup> = 0.5 出发计算前 3 步 <var>x</var><sup>(1)</sup>, <var>x</var><sup>(2)</sup>, <var>x</var><sup>(3)</sup>。
+        <details class="sol"><summary>查看解答</summary>
+          <p><var>f</var>′(<var>x</var>) = 1−1/<var>x</var>, <var>f</var>″(<var>x</var>) = 1/<var>x</var><sup>2</sup>，迭代式为 <var>x</var><sup>(<var>k</var>+1)</sup> = 2<var>x</var><sup>(<var>k</var>)</sup> − (<var>x</var><sup>(<var>k</var>)</sup>)<sup>2</sup>。故 <var>x</var><sup>(1)</sup> = <strong>0.75</strong>，<var>x</var><sup>(2)</sup> = <strong>0.9375</strong>，<var>x</var><sup>(3)</sup> = <strong>0.99609375</strong>（误差按平方速度逼近 1）。</p>
+        </details>
+      </li>
+
+      <li><strong>[证明 · 线性规划对偶]</strong> 推导线性规划 min<sub><var>x</var>≥0</sub> <var>c</var><sup>T</sup><var>x</var> s.t. <var>Ax</var> = <var>b</var> 的拉格朗日对偶问题与强对偶条件。
+        <details class="sol"><summary>查看解答</summary>
+          <p>构造 <var>L</var>(<var>x</var>,<var>λ</var>,<var>ν</var>) = −<var>b</var><sup>T</sup><var>ν</var> + (<var>c</var>−<var>λ</var>+<var>A</var><sup>T</sup><var>ν</var>)<sup>T</sup><var>x</var>（<var>λ</var> ≥ 0）。对 <var>x</var> 取下确界，仅当 <var>c</var>−<var>λ</var>+<var>A</var><sup>T</sup><var>ν</var> = 0 时有限等于 −<var>b</var><sup>T</sup><var>ν</var>，消去 <var>λ</var> ≥ 0 得对偶问题：max<sub><var>ν</var></sub> −<var>b</var><sup>T</sup><var>ν</var> s.t. <var>A</var><sup>T</sup><var>ν</var> + <var>c</var> ≥ 0。因约束全部仿射，原问题可行且有界即强对偶成立。</p>
+        </details>
+      </li>
+
+      <li><strong>[综合 · KKT 手算 QP]</strong> 用 KKT 求解 min <span class="frac"><span>1</span><span>2</span></span>(<var>x</var><sub>1</sub><sup>2</sup>+<var>x</var><sub>2</sub><sup>2</sup>) − 4<var>x</var><sub>1</sub> − 2<var>x</var><sub>2</sub>，s.t. <var>x</var><sub>1</sub>+<var>x</var><sub>2</sub> ≤ 4, <var>x</var><sub>1</sub> ≥ 0, <var>x</var><sub>2</sub> ≥ 0。
+        <details class="sol"><summary>查看解答</summary>
+          <p>无约束最优 (4, 2)<sup>T</sup> 违背 <var>x</var><sub>1</sub>+<var>x</var><sub>2</sub> ≤ 4。设 <var>g</var><sub>1</sub> 紧且 <var>x</var><sub>1</sub>,<var>x</var><sub>2</sub> &gt; 0（<var>λ</var><sub>2</sub>=<var>λ</var><sub>3</sub>=0），由稳定点得 <var>x</var><sub>1</sub> = 4−<var>λ</var><sub>1</sub>, <var>x</var><sub>2</sub> = 2−<var>λ</var><sub>1</sub>，代入 <var>x</var><sub>1</sub>+<var>x</var><sub>2</sub> = 4 得 <strong><var>λ</var><sub>1</sub><sup>*</sup> = 1</strong>，从而 <strong><var>x</var><sup>*</sup> = (3, 1)<sup>T</sup></strong>，<var>λ</var><sup>*</sup> = (1, 0, 0)<sup>T</sup>，最优值 <var>f</var><sup>*</sup> = <strong>−9.0</strong>。</p>
+        </details>
+      </li>
+
+      <li><strong>[计算 · 近端梯度 ISTA]</strong> 在 min <span class="frac"><span>1</span><span>2</span></span>(2<var>x</var>−6)<sup>2</sup> + 2|<var>x</var>| 中取 <var>η</var> = 0.1, <var>x</var><sup>(0)</sup> = 0，计算前 3 步 ISTA 迭代并对比精确解。
+        <details class="sol"><summary>查看解答</summary>
+          <p><var>g</var>′(<var>x</var>) = 4(<var>x</var>−3)，软阈值 <var>τ</var> = <var>ηλ</var> = 0.2。第 1 步：<var>z</var><sub>1</sub> = 1.2 ⇒ <var>x</var><sup>(1)</sup> = <strong>1.0</strong>；第 2 步：<var>z</var><sub>2</sub> = 1.8 ⇒ <var>x</var><sup>(2)</sup> = <strong>1.6</strong>；第 3 步：<var>z</var><sub>3</sub> = 2.16 ⇒ <var>x</var><sup>(3)</sup> = <strong>1.96</strong>。精确解为 <var>x</var><sup>*</sup> = <strong>2.5</strong>（误差每步按 0.6 倍收缩）。</p>
+        </details>
+      </li>
+
+      <li><strong>[综合 · SGD 与 Adam]</strong> (a) 为何常步长 SGD 无法精确收敛到 <var>x</var><sup>*</sup>？(b) 去掉 Adam 偏差校正后（<var>β</var><sub>1</sub>=0.9, <var>β</var><sub>2</sub>=0.999），第 1 步步长幅度会畸变为多少倍？
+        <details class="sol"><summary>查看解答</summary>
+          <p>(a) 即使到达 <var>x</var><sup>*</sup>，随机梯度仍有方差 <var>σ</var><sup>2</sup> &gt; 0，常步长更新会把参数踢离最优点，只能停在半径正比于 <var>ηLσ</var><sup>2</sup>/(2<var>μ</var>) 的稳态噪声球中。(b) 第 1 步 <var>m</var><sub>1</sub> = 0.1<var>g</var><sub>1</sub>, <var>v</var><sub>1</sub> = 0.001<var>g</var><sub>1</sub><sup>2</sup>，直接取 |<var>m</var><sub>1</sub>|/√<var>v</var><sub>1</sub> = 0.1/√0.001 = <strong>√10 ≈ 3.162 倍</strong>。</p>
+        </details>
+      </li>
+    </ol></div>
+  </section>
+
+  <!-- ==================== 延伸阅读 ==================== -->
+  <section id="reading">
+    <h2>延伸阅读</h2>
+    <ul class="reading-list">
+      <li><a href="https://web.stanford.edu/~boyd/cvxbook/" target="_blank" rel="noopener">Stephen Boyd &amp; Lieven Vandenberghe《Convex Optimization》</a> · 凸优化经典教材，在线提供免费 PDF，第 2–5 章与第 9 章覆盖凸性、对偶与牛顿法。</li>
+      <li><a href="https://faculty.bicmr.pku.edu.cn/~wenzw/optbook/opt1.pdf" target="_blank" rel="noopener">刘浩洋、户将、李勇锋、文再文《最优化：建模、算法与理论》</a> · 北京大学中文经典讲义，严谨讲解 KKT、近端梯度与拟牛顿法实现。</li>
+      <li><a href="https://zh.d2l.ai/" target="_blank" rel="noopener">Aston Zhang 等《动手学深度学习》优化算法章节</a> · 深入浅出剖析 SGD、动量法、RMSProp 与 Adam 的深度学习训练实践。</li>
+    </ul>
+  </section>
+
+  <div class="summary-card"><h2>本讲要点</h2><ul>
+    <li>机器学习训练可统一写为标准优化形式；软间隔 SVM 的光滑 QP 与不可微合页损失完全等价。</li>
+    <li>凸函数“任意局部极小即全局极小”，一阶切线下界与二阶 Hessian 半正定是最核心判据。</li>
+    <li>梯度下降在 <var>L</var>-光滑、<var>μ</var>-强凸下取步长 1/<var>L</var> 以 (1−1/<var>κ</var>) 线性收敛；条件数 <var>κ</var> 越大峡谷震荡越剧烈。</li>
+    <li>牛顿法具备仿射不变性与局部二次收敛，但 <var>O</var>(<var>d</var><sup>3</sup>) 求逆催生了 BFGS / L-BFGS 拟牛顿近似。</li>
+    <li>对偶函数恒凹且弱对偶 <var>d</var><sup>*</sup> ≤ <var>p</var><sup>*</sup> 恒成立；Slater 条件保证凸问题强对偶与 KKT 充要性。</li>
+    <li>近端梯度以软阈值闭式解处理 L1 正则，次微分死区产生精确稀疏零解，而 L2 仅按比例收缩。</li>
+    <li>SGD 需步长衰减压缩噪声球，动量法将条件数依赖从 <var>κ</var> 降至 √<var>κ</var>，Adam 通过偏差校正与二阶矩归一化稳定收敛。</li>
+  </ul></div>
+
+  <div class="pager"><a href="/notes/">← 全部讲义</a><a href="/core/#course-opt">在学习路线中查看这门课 →</a></div>
+</main>
+<footer>拾光 · 计算机科学学习资料</footer>
+</body>
+</html>
